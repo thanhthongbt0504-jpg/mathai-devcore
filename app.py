@@ -153,7 +153,8 @@ def new_task():
 @admin_required
 def task_detail(task_id):
     task = db.get_or_404(Task, task_id)
-    return render_template("task_detail.html", task=task)
+    ai_run = AIReviewRun.query.filter_by(task_id=task.id).first()
+    return render_template("task_detail.html", task=task, ai_run=ai_run)
 
 
 @app.post("/tasks/<int:task_id>/analyze")
