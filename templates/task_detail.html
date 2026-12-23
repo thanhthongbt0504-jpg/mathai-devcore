@@ -6,6 +6,20 @@
   <div class="section-head"><h2>{{ task.title }}</h2><span class="status">{{ task.status }}</span></div>
   <p class="muted">Tạo lúc: {{ task.created_at.strftime('%d/%m/%Y %H:%M UTC') if task.created_at else '' }}</p>
   <h3>Yêu cầu</h3><div class="instruction">{{ task.instruction }}</div>
-  <div class="notice">Nhiệm vụ đang được lưu chờ. Chức năng thực thi AI sẽ được triển khai ở Phase 02–03.</div>
+  <div class="notice">AI chỉ tạo kế hoạch và đánh giá. Không chạy code, không sửa repository và không tạo Pull Request ở bước này.</div>
+  {% set ai_run = task.ai_review_run if task.ai_review_run is defined else none %}
+  <form method="post" action="{{ url_for('analyze_task', task_id=task.id) }}" class="form" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit" {% if ai_run %}disabled{% endif %}>{{ 'AI đã xử lý nhiệm vụ này' if ai_run else 'Phân tích bằng OpenAI + Gemini' }}</button>
+    <p class="tiny muted">Mỗi nhiệm vụ chỉ được gửi AI một lần; giới hạn tối đa 3 nhiệm vụ/24 giờ (có thể cấu hình). API có thể phát sinh phí.</p>
+  </form>
+  {% if ai_run %}
+  <section class="section">
+    <h3>Trạng thái AI: {{ ai_run.status }}</h3>
+    {% if ai_run.error_message %}<p class="flash error">{{ ai_run.error_message }}</p>{% endif %}
+    {% if ai_run.plan_text %}<h3>Kế hoạch OpenAI · {{ ai_run.openai_model }}</h3><pre class="instruction">{{ ai_run.plan_text }}</pre>{% endif %}
+    {% if ai_run.review_text %}<h3>Đánh giá Gemini · {{ ai_run.gemini_model }}</h3><pre class="instruction">{{ ai_run.review_text }}</pre>{% endif %}
+  </section>
+  {% endif %}
 </section>
 {% endblock %}
