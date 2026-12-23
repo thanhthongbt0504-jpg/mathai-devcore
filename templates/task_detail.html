@@ -12,6 +12,19 @@
     <button class="btn btn-primary" type="submit" {% if ai_run %}disabled{% endif %}>{{ 'AI đã xử lý nhiệm vụ này' if ai_run else 'Phân tích bằng OpenAI + Gemini' }}</button>
     <p class="tiny muted">Mỗi nhiệm vụ chỉ được gửi AI một lần; giới hạn tối đa 3 nhiệm vụ/24 giờ (có thể cấu hình). API có thể phát sinh phí.</p>
   </form>
+  <form method="post" action="{{ url_for('build_pr', task_id=task.id) }}" class="form" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit" {% if proposal %}disabled{% endif %}>{{ 'Đã có đề xuất PR' if proposal else 'AI tạo bản vá + Draft Pull Request' }}</button>
+    <p class="tiny muted">Gọi cả OpenAI và Gemini, có thể phát sinh phí. Chỉ tạo nhánh và Draft PR; không merge, không deploy.</p>
+  </form>
+  {% if proposal %}
+  <section class="section">
+    <h3>Đề xuất mã nguồn: {{ proposal.status }}</h3>
+    {% if proposal.error_message %}<p class="flash error">{{ proposal.error_message }}</p>{% endif %}
+    {% if proposal.pr_url %}<p><a href="{{ proposal.pr_url }}" target="_blank" rel="noopener">Mở Draft Pull Request #{{ proposal.pr_number }}</a></p>{% endif %}
+    {% if proposal.branch %}<p class="muted">Nhánh: {{ proposal.branch }}</p>{% endif %}
+  </section>
+  {% endif %}
   {% if ai_run %}
   <section class="section">
     <h3>Trạng thái AI: {{ ai_run.status }}</h3>
