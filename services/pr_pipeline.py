@@ -123,8 +123,9 @@ def build_draft_pull_request(task_title, task_instruction, task_id):
 
     tree = _github("GET", f"/repos/{repo}/git/trees/{urllib.parse.quote(base, safe='')}?recursive=1")
     entries = tree.get("tree", [])
+    protected = {"generate_admin_hash.py", "services/ai_pipeline.py", "services/pr_pipeline.py"}
     candidates = [
-        x for x in entries if x.get("type") == "blob" and x.get("path", "").endswith(ALLOWED_SUFFIXES)
+        x for x in entries if x.get("type") == "blob" and x.get("path", "") not in protected and x.get("path", "").endswith(ALLOWED_SUFFIXES)
         and not any(part.startswith(".") for part in x.get("path", "").split("/"))
         and not any(word in x.get("path", "").lower() for word in ("test", "migration", "vendor", "dist", "build"))
     ][:8]
