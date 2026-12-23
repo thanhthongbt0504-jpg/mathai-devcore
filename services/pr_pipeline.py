@@ -121,7 +121,11 @@ def build_draft_pull_request(task_title, task_instruction, task_id):
     if base != default_branch:
         raise PipelineError("For safety, GITHUB_BASE_BRANCH must match the repository default branch.")
 
-    tree = _github("GET", f"/repos/{repo}/git/trees/{urllib.parse.quote(base, safe='')}?recursive=1")
+    base_ref = _github("GET", f"/repos/{repo}/git/ref/heads/{urllib.parse.quote(base, safe='')}")
+    base_sha = base_ref["object"]["sha"]
+    base_commit = _github("GET", f"/repos/{repo}/git/commits/{base_sha}")
+    base_tree_sha = base_commit["tree"]["sha"]
+    tree = _github("GET", f"/repos/{repo}/git/trees/{base_tree_sha}?recursive=1")
     entries = tree.get("tree", [])
     protected = {"generate_admin_hash.py", "services/ai_pipeline.py", "services/pr_pipeline.py"}
     candidates = [
@@ -164,8 +168,6 @@ def build_draft_pull_request(task_title, task_instruction, task_id):
     if not review.lstrip().upper().startswith("APPROVE"):
         raise PipelineError("Gemini rejected the proposed patch. No GitHub branch or PR was created. Review: " + review[:700])
 
-    base_ref = _github("GET", f"/repos/{repo}/git/ref/heads/{urllib.parse.quote(base, safe='')}")
-    base_sha = base_ref["object"]["sha"]
     branch = f"devcore/task-{int(task_id)}-proposal"
     try:
         _github("POST", f"/repos/{repo}/git/refs", {"ref": "refs/heads/" + branch, "sha": base_sha})
