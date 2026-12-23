@@ -171,7 +171,11 @@ def analyze_task(task_id):
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
     recent_runs = AIReviewRun.query.filter(AIReviewRun.created_at >= cutoff).count()
-    daily_limit = max(1, min(int(os.environ.get("AI_DAILY_TASK_LIMIT", "3")), 5))
+    try:
+        configured_limit = int(os.environ.get("AI_DAILY_TASK_LIMIT", "3"))
+    except ValueError:
+        configured_limit = 3
+    daily_limit = max(1, min(configured_limit, 5))
     if recent_runs >= daily_limit:
         flash(f"Đã đạt giới hạn {daily_limit} nhiệm vụ AI trong 24 giờ.", "error")
         return redirect(url_for("task_detail", task_id=task.id))
@@ -213,7 +217,7 @@ def analyze_task(task_id):
 def health():
     try:
         db.session.execute(text("SELECT 1"))
-        return jsonify(status="ok", database="connected", service="mathai-devcore-phase01"), 200
+        return jsonify(status="ok", database="connected", service="mathai-devcore-phase02"), 200
     except Exception:
         return jsonify(status="degraded", database="unavailable"), 503
 
@@ -223,10 +227,10 @@ def health():
 def api_status():
     return jsonify(
         service="MATHAI DEVCORE",
-        phase="01",
+        phase="02-plan-review",
         tasks_total=Task.query.count(),
         tasks_queued=Task.query.filter_by(status="queued").count(),
-        ai_integrations="planned",
+        ai_integrations="openai_plan_gemini_review",
         deployment_approval="manual",
     )
 
