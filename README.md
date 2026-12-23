@@ -1,4 +1,4 @@
-# MATHAI DEVCORE — Phase 01
+# MATHAI DEVCORE — Phase 02
 
 Cloud admin foundation for the MATHAI project. This phase includes:
 - Admin login using a password hash stored in environment variables
@@ -64,6 +64,6 @@ Open `http://127.0.0.1:5000`.
 - Keep the repository private.
 - Never commit `.env`, API keys, passwords, database URLs, or deploy hooks.
 - Use a unique, long admin password and enable MFA on GitHub/Render.
-- Phase 01 deliberately has no AI code execution or GitHub write permissions.
+- Phase 02 supports AI planning and review only; generated code is never executed and GitHub is not written by the AI pipeline.
 - Keep deployment approval manual. Review every proposed change before merging.
 - Render's free web services may sleep when idle; continuous availability generally requires an eligible paid service plan. Database pricing and availability are separate.
