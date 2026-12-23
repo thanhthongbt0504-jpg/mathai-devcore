@@ -160,6 +160,10 @@ def task_detail(task_id):
 @app.post("/tasks/<int:task_id>/analyze")
 @admin_required
 def analyze_task(task_id):
+    if os.environ.get("AI_ENABLED", "false").lower() != "true":
+        flash("AI đang tắt an toàn. Chỉ bật AI_ENABLED=true sau khi Admin xác nhận ngân sách API.", "error")
+        return redirect(url_for("task_detail", task_id=task_id))
+
     if not valid_csrf():
         return jsonify(error="Invalid request token. Refresh the page and try again."), 400
 
