@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Nhiệm vụ mới · MATHAI DEVCORE{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">TASK MANAGER</div><h1>Giao nhiệm vụ mới</h1><p class="muted">Mô tả rõ kết quả mong muốn và giới hạn thay đổi.</p></div><a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Quay lại</a></div>
+<section class="panel form-panel">
+  <form method="post" class="form">
+    <label>Tên nhiệm vụ<input name="title" maxlength="160" required placeholder="Ví dụ: Cải thiện giao diện tạo đề Toán"></label>
+    <label>Yêu cầu chi tiết<textarea name="instruction" rows="8" maxlength="10000" required placeholder="Mô tả tính năng, hành vi mong muốn, điều không được thay đổi..."></textarea></label>
+    <div class="notice">Hiện tại yêu cầu sẽ được lưu ở trạng thái <b>queued</b>. Chưa có AI nào tự chạy hoặc sửa mã nguồn ở Phase 01.</div>
+    <button class="btn btn-primary" type="submit">Lưu nhiệm vụ</button>
+  </form>
+</section>
+{% endblock %}

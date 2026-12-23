@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Nhiệm vụ #{{ task.id }} · MATHAI DEVCORE{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">TASK DETAILS</div><h1>Nhiệm vụ #{{ task.id }}</h1></div><a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Quay lại</a></div>
+<section class="panel section">
+  <div class="section-head"><h2>{{ task.title }}</h2><span class="status">{{ task.status }}</span></div>
+  <p class="muted">Tạo lúc: {{ task.created_at.strftime('%d/%m/%Y %H:%M UTC') if task.created_at else '' }}</p>
+  <h3>Yêu cầu</h3><div class="instruction">{{ task.instruction }}</div>
+  <div class="notice">Nhiệm vụ đang được lưu chờ. Chức năng thực thi AI sẽ được triển khai ở Phase 02–03.</div>
+</section>
+{% endblock %}

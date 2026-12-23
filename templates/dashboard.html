@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · MATHAI DEVCORE{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">CONTROL CENTER / PHASE 01</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý nhiệm vụ nâng cấp MATHAI.</p></div>
+  <a class="btn btn-primary" href="{{ url_for('new_task') }}">＋ Giao nhiệm vụ</a>
+</div>
+<div class="stats">
+  <div class="stat panel"><span>Tổng nhiệm vụ</span><strong>{{ total }}</strong></div>
+  <div class="stat panel"><span>Đang chờ</span><strong>{{ queued }}</strong></div>
+  <div class="stat panel"><span>AI Developer</span><strong class="small-status">Chưa bật</strong></div>
+</div>
+<section class="panel section">
+  <div class="section-head"><h2>Nhiệm vụ gần đây</h2><span class="pill">Tối đa 30</span></div>
+  {% if tasks %}
+  <div class="task-list">
+    {% for task in tasks %}
+    <a class="task-row" href="{{ url_for('task_detail', task_id=task.id) }}">
+      <div><strong>#{{ task.id }} · {{ task.title }}</strong><small>{{ task.created_at.strftime('%d/%m/%Y %H:%M UTC') if task.created_at else '' }}</small></div>
+      <span class="status">{{ task.status }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">Chưa có nhiệm vụ. Hãy tạo nhiệm vụ đầu tiên.</div>
+  {% endif %}
+</section>
+<section class="panel section">
+  <h2>Nhật ký hoạt động</h2>
+  {% for log in logs %}
+  <div class="log-row"><span class="dot"></span><div><strong>{{ log.event }}</strong><small>{{ log.detail }} · {{ log.created_at.strftime('%d/%m %H:%M UTC') if log.created_at else '' }}</small></div></div>
+  {% else %}
+  <p class="muted">Chưa có hoạt động.</p>
+  {% endfor %}
+</section>
+<div class="notice"><strong>Phase 01:</strong> Nhiệm vụ được lưu an toàn vào cơ sở dữ liệu. Worker AI và kết nối GitHub sẽ được bổ sung ở các phase tiếp theo.</div>
+{% endblock %}
