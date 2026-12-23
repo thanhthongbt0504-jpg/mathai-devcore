@@ -6,7 +6,7 @@
   <div class="section-head"><h2>{{ task.title }}</h2><span class="status">{{ task.status }}</span></div>
   <p class="muted">Tạo lúc: {{ task.created_at.strftime('%d/%m/%Y %H:%M UTC') if task.created_at else '' }}</p>
   <h3>Yêu cầu</h3><div class="instruction">{{ task.instruction }}</div>
-  <div class="notice">AI chỉ tạo kế hoạch và đánh giá. Không chạy code, không sửa repository và không tạo Pull Request ở bước này.</div>
+  <div class="notice">AI có thể tạo kế hoạch hoặc đề xuất bản vá trong nhánh riêng và Draft Pull Request sau khi Gemini đánh giá. Không chạy mã nguồn, không merge và không deploy tự động. Admin phải kiểm tra toàn bộ thay đổi trước khi quyết định.</div>
     <form method="post" action="{{ url_for('analyze_task', task_id=task.id) }}" class="form" style="margin-top:16px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn btn-primary" type="submit" {% if ai_run %}disabled{% endif %}>{{ 'AI đã xử lý nhiệm vụ này' if ai_run else 'Phân tích bằng OpenAI + Gemini' }}</button>
