@@ -1,10 +1,13 @@
 import os
-from datetime import datetime, timezone
+import secrets
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash
+
+from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
 from sqlalchemy import text
 
 app = Flask(__name__)
@@ -42,6 +45,19 @@ class AuditLog(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class AIReviewRun(db.Model):
+    """One bounded AI planning/review attempt per task; no code execution."""
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey("task.id"), nullable=False, unique=True)
+    status = db.Column(db.String(24), nullable=False, default="running")
+    plan_text = db.Column(db.Text, nullable=False, default="")
+    review_text = db.Column(db.Text, nullable=False, default="")
+    openai_model = db.Column(db.String(100), nullable=False, default="")
+    gemini_model = db.Column(db.String(100), nullable=False, default="")
+    error_message = db.Column(db.String(300), nullable=False, default="")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 def admin_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -58,7 +74,15 @@ def audit(event, detail=""):
 
 @app.context_processor
 def inject_globals():
-    return {"current_year": datetime.now().year}
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_urlsafe(32)
+    return {"current_year": datetime.now().year, "csrf_token": session["_csrf_token"]}
+
+
+def valid_csrf():
+    supplied = request.form.get("csrf_token", "")
+    expected = session.get("_csrf_token", "")
+    return bool(expected and supplied and secrets.compare_digest(supplied, expected))
 
 
 @app.route("/")
@@ -130,6 +154,58 @@ def new_task():
 def task_detail(task_id):
     task = db.get_or_404(Task, task_id)
     return render_template("task_detail.html", task=task)
+
+
+@app.post("/tasks/<int:task_id>/analyze")
+@admin_required
+def analyze_task(task_id):
+    if not valid_csrf():
+        return jsonify(error="Invalid request token. Refresh the page and try again."), 400
+
+    task = db.get_or_404(Task, task_id)
+    existing = AIReviewRun.query.filter_by(task_id=task.id).first()
+    if existing:
+        flash("Nhiệm vụ này đã có một lượt AI xử lý. Không gọi API lần nữa để tránh phát sinh phí.", "error")
+        return redirect(url_for("task_detail", task_id=task.id))
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    recent_runs = AIReviewRun.query.filter(AIReviewRun.created_at >= cutoff).count()
+    daily_limit = max(1, min(int(os.environ.get("AI_DAILY_TASK_LIMIT", "3")), 5))
+    if recent_runs >= daily_limit:
+        flash(f"Đã đạt giới hạn {daily_limit} nhiệm vụ AI trong 24 giờ.", "error")
+        return redirect(url_for("task_detail", task_id=task.id))
+
+    run = AIReviewRun(task_id=task.id, status="running")
+    db.session.add(run)
+    db.session.commit()
+    try:
+        plan, openai_model = create_development_plan(task.title, task.instruction)
+        run.plan_text = plan
+        run.openai_model = openai_model
+        db.session.commit()
+
+        review, gemini_model = review_development_plan(task.title, task.instruction, plan)
+        run.review_text = review
+        run.gemini_model = gemini_model
+        run.status = "completed"
+        audit("ai_plan_review_completed", f"AI plan/review completed for task #{task.id}")
+    except AIProviderError as exc:
+        run.status = "failed"
+        run.error_message = str(exc)[:300]
+        db.session.commit()
+        audit("ai_plan_review_failed", f"AI plan/review failed for task #{task.id}")
+        flash("AI chưa xử lý được nhiệm vụ. Kiểm tra cấu hình API trên Render; lượt này đã được ghi nhận và không tự chạy lại.", "error")
+    except Exception:
+        db.session.rollback()
+        run = AIReviewRun.query.filter_by(task_id=task.id).first()
+        if run:
+            run.status = "failed"
+            run.error_message = "Unexpected internal error."
+            db.session.commit()
+        flash("Có lỗi nội bộ. Không tự động thử lại để tránh gọi API ngoài ý muốn.", "error")
+    else:
+        flash("Đã tạo kế hoạch và đánh giá AI. Chưa có mã nguồn nào bị sửa.", "success")
+    return redirect(url_for("task_detail", task_id=task.id))
 
 
 @app.get("/health")
