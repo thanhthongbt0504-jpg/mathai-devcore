@@ -7,7 +7,16 @@ Cloud admin foundation for the MATHAI project. This phase includes:
 - Task history and audit log
 - Health endpoint for Render
 
-**Not included yet:** AI execution, GitHub write access, code modification, background workers, automatic deployment. Those are later phases. A submitted task is stored as `queued`; it is not automatically executed.
+**Phase 02 (branch: phase-02-ai-engine):** Admin can request one OpenAI implementation plan and one independent Gemini review for each task. Results are stored for review. This phase does not execute generated code, edit repository files, create branches, open pull requests, or deploy automatically. Task submission alone remains queued.
+
+## Phase 02 AI settings
+
+Set these optional Render environment variables to select model IDs:
+- `OPENAI_MODEL` (default: `gpt-6-luna`)
+- `GEMINI_MODEL` (default: `gemini-3.8-flash`)
+- `AI_DAILY_TASK_LIMIT` (default: 3; hard-capped at 5)
+
+The Admin action calls both providers once per task. A task is never automatically retried, and the daily limit bounds usage. API calls can incur charges. Keep keys only in Render Environment Variables; never commit them to GitHub. The output is advisory and must be reviewed by a human.
 
 ## Deploy to Render from Android
 
