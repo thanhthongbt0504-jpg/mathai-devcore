@@ -108,6 +108,9 @@ def index():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        if not valid_csrf():
+            flash("Phiên biểu mẫu không hợp lệ. Hãy tải lại trang rồi thử lại.", "error")
+            return render_template("login.html"), 400
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         expected_user = os.environ.get("ADMIN_USERNAME", "")
@@ -128,6 +131,8 @@ def login():
 @app.post("/logout")
 @admin_required
 def logout():
+    if not valid_csrf():
+        return jsonify(error="Invalid request token. Refresh the page and try again."), 400
     session.clear()
     return redirect(url_for("login"))
 
@@ -146,6 +151,8 @@ def dashboard():
 @admin_required
 def new_task():
     if request.method == "POST":
+        if not valid_csrf():
+            return jsonify(error="Invalid request token. Refresh the page and try again."), 400
         title = request.form.get("title", "").strip()
         instruction = request.form.get("instruction", "").strip()
         if not title or not instruction:
