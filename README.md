@@ -12,11 +12,12 @@ Cloud admin foundation for the MATHAI project. This phase includes:
 ## Phase 02 AI settings
 
 Set these optional Render environment variables to select model IDs:
-- `OPENAI_MODEL` (default: `gpt-6-luna`)
-- `GEMINI_MODEL` (default: `gemini-3.8-flash`)
+- `AI_ENABLED` (default: `false`; set to `true` only after an adult account owner has approved API spending)
+- `OPENAI_MODEL` (set to a model ID supported by the OpenAI API account)
+- `GEMINI_MODEL` (set to a model ID supported by the Gemini API account)
 - `AI_DAILY_TASK_LIMIT` (default: 3; hard-capped at 5)
 
-The Admin action calls both providers once per task. A task is never automatically retried, and the daily limit bounds usage. API calls can incur charges. Keep keys only in Render Environment Variables; never commit them to GitHub. The output is advisory and must be reviewed by a human.
+AI calls are blocked unless `AI_ENABLED=true`. When enabled, the Admin action calls both providers once per task. A task is never automatically retried, and the daily limit bounds usage. API calls can incur charges. Keep keys only in Render Environment Variables; never commit them to GitHub. The output is advisory and must be reviewed by a human.
 
 ## Deploy to Render from Android
 
