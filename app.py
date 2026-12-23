@@ -8,6 +8,7 @@ from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash
 
 from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
+from services.pr_pipeline import PipelineError, build_draft_pull_request
 from sqlalchemy import text
 
 app = Flask(__name__)
@@ -42,6 +43,18 @@ class AuditLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     event = db.Column(db.String(120), nullable=False)
     detail = db.Column(db.String(500), nullable=False, default="")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class CodeProposal(db.Model):
+    """One draft PR proposal per task."""
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey("task.id"), nullable=False, unique=True)
+    branch = db.Column(db.String(180), nullable=False, default="")
+    pr_url = db.Column(db.String(500), nullable=False, default="")
+    pr_number = db.Column(db.Integer, nullable=True)
+    status = db.Column(db.String(24), nullable=False, default="created")
+    error_message = db.Column(db.String(500), nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
@@ -154,7 +167,8 @@ def new_task():
 def task_detail(task_id):
     task = db.get_or_404(Task, task_id)
     ai_run = AIReviewRun.query.filter_by(task_id=task.id).first()
-    return render_template("task_detail.html", task=task, ai_run=ai_run)
+    proposal = CodeProposal.query.filter_by(task_id=task.id).first()
+    return render_template("task_detail.html", task=task, ai_run=ai_run, proposal=proposal)
 
 
 @app.post("/tasks/<int:task_id>/analyze")
@@ -214,6 +228,61 @@ def analyze_task(task_id):
         flash("Có lỗi nội bộ. Không tự động thử lại để tránh gọi API ngoài ý muốn.", "error")
     else:
         flash("Đã tạo kế hoạch và đánh giá AI. Chưa có mã nguồn nào bị sửa.", "success")
+    return redirect(url_for("task_detail", task_id=task.id))
+
+
+@app.post("/tasks/<int:task_id>/build-pr")
+@admin_required
+def build_pr(task_id):
+    if os.environ.get("AI_ENABLED", "false").lower() != "true":
+        flash("AI đang tắt an toàn. Chưa có API nào được gọi.", "error")
+        return redirect(url_for("task_detail", task_id=task_id))
+    if not valid_csrf():
+        return jsonify(error="Invalid request token. Refresh the page and try again."), 400
+
+    task = db.get_or_404(Task, task_id)
+    existing = CodeProposal.query.filter_by(task_id=task.id).first()
+    if existing:
+        flash("Nhiệm vụ này đã có đề xuất PR. Không tự tạo thêm.", "error")
+        return redirect(url_for("task_detail", task_id=task.id))
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    recent = CodeProposal.query.filter(CodeProposal.created_at >= cutoff).count()
+    try:
+        configured_limit = int(os.environ.get("AI_DAILY_TASK_LIMIT", "3"))
+    except ValueError:
+        configured_limit = 3
+    daily_limit = max(1, min(configured_limit, 5))
+    if recent >= daily_limit:
+        flash(f"Đã đạt giới hạn {daily_limit} đề xuất PR trong 24 giờ.", "error")
+        return redirect(url_for("task_detail", task_id=task.id))
+
+    proposal = CodeProposal(task_id=task.id, status="running")
+    db.session.add(proposal)
+    db.session.commit()
+    try:
+        result = build_draft_pull_request(task.title, task.instruction, task.id)
+        proposal.branch = result["branch"]
+        proposal.pr_url = result["pr_url"]
+        proposal.pr_number = result["pr_number"]
+        proposal.status = "draft_pr_created"
+        db.session.commit()
+        audit("draft_pr_created", f"Draft PR #{proposal.pr_number} created for task #{task.id}")
+        flash("Đã tạo Draft Pull Request. Chưa merge và chưa triển khai.", "success")
+    except PipelineError as exc:
+        proposal.status = "failed"
+        proposal.error_message = str(exc)[:500]
+        db.session.commit()
+        audit("draft_pr_failed", f"Draft PR proposal failed for task #{task.id}")
+        flash(f"Chưa tạo được PR: {proposal.error_message}", "error")
+    except Exception:
+        db.session.rollback()
+        proposal = CodeProposal.query.filter_by(task_id=task.id).first()
+        if proposal:
+            proposal.status = "failed"
+            proposal.error_message = "Unexpected internal error. Check Render logs; no automatic retry."
+            db.session.commit()
+        flash("Lỗi nội bộ. Không tự thử lại để tránh gọi API ngoài ý muốn.", "error")
     return redirect(url_for("task_detail", task_id=task.id))
 
 
