@@ -4,6 +4,7 @@ import hmac
 import io
 import os
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
@@ -39,8 +40,8 @@ def resolve_database_url():
     return database_url
 
 
-CURRENT_PHASE = "10-release-readiness"
-CURRENT_HEALTH_SERVICE = "mathai-devcore-phase10"
+CURRENT_PHASE = "11-autonomous-orchestration"
+CURRENT_HEALTH_SERVICE = "mathai-devcore-phase11"
 
 database_url = resolve_database_url()
 
@@ -638,7 +639,7 @@ def create_development_run(task_id):
         return jsonify(run_id=existing.id, state=existing.state, duplicate=True), 200
 
     run = DevelopmentRun(
-        id=str(__import__("uuid").uuid4()), task_id=task.id,
+        id=str(uuid.uuid4()), task_id=task.id,
         state=RunState.QUEUED.value, idempotency_key_hash=key_hash,
     )
     event = RunEvent(
