@@ -1,6 +1,6 @@
 # Phase 11 implementation status
 
-Status: **implementation slice 2 delivered; review and CI pending. Not a completed release.**
+Status: **implementation slice 3 delivered; CI pending. Not a completed release.**
 
 ## Implemented on the Phase 11 branch
 - Deterministic lifecycle transition allowlist with terminal-state protection.
@@ -13,6 +13,7 @@ Status: **implementation slice 2 delivered; review and CI pending. Not a complet
 - CSRF-protected run creation and cancel/retry action endpoint.
 - Unique database constraint on the idempotency digest; duplicate requests return the existing run.
 - Audit timeline stores state metadata only, not prompts, provider responses, credentials, or raw request keys.
+- Database triggers reject UPDATE and DELETE on `run_event` for PostgreSQL and SQLite.
 - API and migration regression tests.
 
 ## Safety boundaries
@@ -24,8 +25,8 @@ Status: **implementation slice 2 delivered; review and CI pending. Not a complet
 
 ## Remaining acceptance work
 1. Run CI on the exact branch head and fix any failures.
-2. Review concurrency behavior on PostgreSQL; unique idempotency constraint is present, but race behavior needs database-backed testing.
+2. PostgreSQL CI now races two inserts with the same idempotency digest and verifies exactly one succeeds.
 3. Add explicit test coverage for retry limits and terminal-state behavior through the API.
 4. Add Admin UI for run timeline and actions.
-5. Independently review the migration, authorization, and event immutability controls.
+5. Independently review the migration and authorization controls; trigger-backed event immutability has automated tests.
 6. Keep production migration and deployment as separately approved operations after backup/restore verification.
