@@ -46,8 +46,46 @@ def upgrade():
     op.create_index("ix_run_event_run_id", "run_event", ["run_id"])
     op.create_index("ix_run_event_created_at", "run_event", ["created_at"])
 
+    # Enforce append-only audit history at the database boundary.
+    dialect = op.get_bind().dialect.name
+    if dialect == "postgresql":
+        op.execute("""
+            CREATE FUNCTION prevent_run_event_mutation() RETURNS trigger AS $
+            BEGIN
+                RAISE EXCEPTION 'run_event records are append-only';
+            END;
+            $ LANGUAGE plpgsql
+        """)
+        op.execute("""
+            CREATE TRIGGER trg_run_event_immutable
+            BEFORE UPDATE OR DELETE ON run_event
+            FOR EACH ROW EXECUTE FUNCTION prevent_run_event_mutation()
+        """)
+    elif dialect == "sqlite":
+        op.execute("""
+            CREATE TRIGGER trg_run_event_no_update
+            BEFORE UPDATE ON run_event
+            BEGIN
+                SELECT RAISE(ABORT, 'run_event records are append-only');
+            END
+        """)
+        op.execute("""
+            CREATE TRIGGER trg_run_event_no_delete
+            BEFORE DELETE ON run_event
+            BEGIN
+                SELECT RAISE(ABORT, 'run_event records are append-only');
+            END
+        """)
+
 
 def downgrade():
+    dialect = op.get_bind().dialect.name
+    if dialect == "postgresql":
+        op.execute("DROP TRIGGER IF EXISTS trg_run_event_immutable ON run_event")
+        op.execute("DROP FUNCTION IF EXISTS prevent_run_event_mutation()")
+    elif dialect == "sqlite":
+        op.execute("DROP TRIGGER IF EXISTS trg_run_event_no_update")
+        op.execute("DROP TRIGGER IF EXISTS trg_run_event_no_delete")
     op.drop_index("ix_run_event_created_at", table_name="run_event")
     op.drop_index("ix_run_event_run_id", table_name="run_event")
     op.drop_table("run_event")
