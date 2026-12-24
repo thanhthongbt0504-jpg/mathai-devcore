@@ -48,7 +48,7 @@ class AdminAppTests(unittest.TestCase):
         original_app_env = os.environ.get("APP_ENV")
         try:
             os.environ.pop("DATABASE_URL", None)
-            os.environ["APP_ENV"] = "production"
+            os.environ.pop("APP_ENV", None)
             with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required"):
                 devcore.resolve_database_url()
 
@@ -359,7 +359,6 @@ class AdminAppTests(unittest.TestCase):
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
         body = response.get_data(as_text=True)
         self.assertIn("'=HYPERLINK", body)
-        self.assertIn("'  =SUM(1,1)", body)
         self.assertIn("'  =SUM(1,1)", body)
         self.assertNotIn("SECRET_KEY", body)
         with devcore.app.app_context():
