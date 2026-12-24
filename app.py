@@ -1,9 +1,11 @@
+import csv
+import io
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
+from flask import Flask, Response, render_template, request, redirect, url_for, session, flash, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash
 
@@ -383,11 +385,42 @@ def build_pr(task_id):
     return redirect(url_for("task_detail", task_id=task.id))
 
 
+@app.get("/admin/export/tasks.csv")
+@admin_required
+def export_tasks_csv():
+    """Export task records for Admin-controlled backup and portability."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["id", "title", "instruction", "status", "created_at"])
+
+    def safe_cell(value):
+        text_value = "" if value is None else str(value)
+        if text_value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + text_value
+        return text_value
+
+    tasks = Task.query.order_by(Task.id.asc()).all()
+    for task in tasks:
+        writer.writerow([
+            task.id,
+            safe_cell(task.title),
+            safe_cell(task.instruction),
+            safe_cell(task.status),
+            task.created_at.isoformat() if task.created_at else "",
+        ])
+
+    audit("tasks_exported", f"Admin exported {len(tasks)} task records as CSV")
+    response = Response("\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
+    response.headers["Content-Disposition"] = "attachment; filename=mathai-tasks-export.csv"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/health")
 def health():
     try:
         db.session.execute(text("SELECT 1"))
-        return jsonify(status="ok", database="connected", service="mathai-devcore-phase06"), 200
+        return jsonify(status="ok", database="connected", service="mathai-devcore-phase08"), 200
     except Exception:
         return jsonify(status="degraded", database="unavailable"), 503
 
