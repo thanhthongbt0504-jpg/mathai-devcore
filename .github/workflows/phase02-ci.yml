@@ -12,6 +12,7 @@ on:
       - phase-08-data-reliability
       - phase-09-integrations
       - phase-10-release-readiness
+      - phase-10-database-migrations
   pull_request:
     branches:
       - main
@@ -24,6 +25,7 @@ on:
       - phase-08-data-reliability
       - phase-09-integrations
       - phase-10-release-readiness
+      - phase-10-final-audit-fixes
 
 permissions:
   contents: read
