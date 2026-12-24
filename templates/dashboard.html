@@ -2,8 +2,11 @@
 {% block title %}Dashboard · MATHAI DEVCORE{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><div class="eyebrow">CONTROL CENTER / PHASE 03</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý và vận hành nhiệm vụ MATHAI.</p></div>
-  <a class="btn btn-primary" href="{{ url_for('new_task') }}">＋ Giao nhiệm vụ</a>
+  <div><div class="eyebrow">CONTROL CENTER / PHASE 08</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý và vận hành nhiệm vụ MATHAI.</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn btn-ghost" href="{{ url_for('export_tasks_csv') }}">Xuất dữ liệu CSV</a>
+    <a class="btn btn-primary" href="{{ url_for('new_task') }}">＋ Giao nhiệm vụ</a>
+  </div>
 </div>
 <div class="stats">
   <div class="stat panel"><span>Tổng nhiệm vụ</span><strong>{{ total }}</strong></div>
@@ -51,5 +54,5 @@
   <p class="muted">Chưa có hoạt động.</p>
   {% endfor %}
 </section>
-<div class="notice"><strong>Phase 03:</strong> Đã có luồng lập kế hoạch OpenAI, Gemini đánh giá và đề xuất Draft Pull Request trên nhánh riêng. Mở một nhiệm vụ để xem các thao tác AI. AI đang tắt an toàn cho đến khi Admin bật cấu hình sau khi xác nhận ngân sách API.</div>
+<div class="notice"><strong>Phase 08:</strong> Có thể xuất dữ liệu nhiệm vụ thành CSV để lưu trữ ngoại tuyến. Bản xuất chỉ dành cho Admin, không chứa API key hay secrets; hãy lưu tệp ở nơi an toàn.</div>
 {% endblock %}
