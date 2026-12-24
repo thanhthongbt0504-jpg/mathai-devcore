@@ -357,6 +357,18 @@ class AdminAppTests(unittest.TestCase):
         self.assertNotIn("test-secret-value", response.get_data(as_text=True))
         os.environ.pop("GITHUB_TOKEN", None)
 
+    def test_public_version_endpoint_exposes_only_release_metadata(self):
+        response = self.client.get("/api/version")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["version"], "1.0.0-rc.1")
+        self.assertEqual(data["release_channel"], "candidate")
+        self.assertEqual(data["approval_mode"], "manual")
+        self.assertFalse(data["automatic_code_execution"])
+        self.assertFalse(data["automatic_merge"])
+        self.assertFalse(data["automatic_deployment"])
+        self.assertNotIn("SECRET_KEY", response.get_data(as_text=True))
+
     def test_health_endpoint_checks_database(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)

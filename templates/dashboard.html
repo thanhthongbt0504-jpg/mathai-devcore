@@ -2,7 +2,7 @@
 {% block title %}Dashboard · MATHAI DEVCORE{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><div class="eyebrow">CONTROL CENTER / PHASE 08</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý và vận hành nhiệm vụ MATHAI.</p></div>
+  <div><div class="eyebrow">CONTROL CENTER / PHASE 10</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý và vận hành nhiệm vụ MATHAI.</p></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="btn btn-ghost" href="{{ url_for('export_tasks_csv') }}">Xuất dữ liệu CSV</a>
     <a class="btn btn-primary" href="{{ url_for('new_task') }}">＋ Giao nhiệm vụ</a>
@@ -54,5 +54,5 @@
   <p class="muted">Chưa có hoạt động.</p>
   {% endfor %}
 </section>
-<div class="notice"><strong>Phase 08:</strong> Có thể xuất dữ liệu nhiệm vụ thành CSV để lưu trữ ngoại tuyến. Bản xuất chỉ dành cho Admin, không chứa API key hay secrets; hãy lưu tệp ở nơi an toàn.</div>
+<div class="notice"><strong>Phase 10:</strong> Bản phát hành ứng viên 1.0.0-rc.1 đang được kiểm thử. Mọi thay đổi mã nguồn, merge và triển khai vẫn cần Admin duyệt thủ công.</div>
 {% endblock %}
