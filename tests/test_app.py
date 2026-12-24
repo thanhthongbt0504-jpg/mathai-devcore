@@ -126,6 +126,31 @@ class AdminAppTests(unittest.TestCase):
         response = self.client.post("/logout")
         self.assertEqual(response.status_code, 400)
 
+    def test_security_headers_are_present(self):
+        response = self.client.get("/login")
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIn("camera=()", response.headers.get("Permissions-Policy", ""))
+
+    def test_authenticated_pages_are_not_cached(self):
+        self.login()
+        response = self.client.get("/dashboard")
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
+    def test_failed_login_is_audited_without_username(self):
+        page = self.client.get("/login")
+        token = self.csrf_from(page)
+        response = self.client.post(
+            "/login",
+            data={"username": "unknown-user", "password": "wrong-password", "csrf_token": token},
+        )
+        self.assertEqual(response.status_code, 200)
+        with devcore.app.app_context():
+            event = devcore.AuditLog.query.filter_by(event="admin_login_failed").one()
+            self.assertEqual(event.detail, "Login attempt rejected")
+            self.assertNotIn("unknown-user", event.detail)
+
     def test_health_endpoint_checks_database(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
