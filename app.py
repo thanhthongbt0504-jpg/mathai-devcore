@@ -9,6 +9,7 @@ from functools import wraps
 
 from flask import Flask, Response, render_template, request, redirect, url_for, session, flash, jsonify
 from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
 from werkzeug.security import check_password_hash
 
 from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
@@ -52,6 +53,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=1 * 1024 * 1024,
 )
 db = SQLAlchemy(app)
+migrate = Migrate(app, db, compare_type=True)
 
 
 @app.after_request
