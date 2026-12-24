@@ -468,6 +468,21 @@ def export_tasks_csv():
     return response
 
 
+@app.get("/api/version")
+def api_version():
+    """Expose non-sensitive release metadata for deployment smoke checks."""
+    return jsonify(
+        service="MATHAI DEVCORE",
+        version=os.environ.get("APP_VERSION", "1.0.0-rc.1"),
+        release_channel="candidate",
+        phase="10-release-readiness",
+        approval_mode="manual",
+        automatic_code_execution=False,
+        automatic_merge=False,
+        automatic_deployment=False,
+    )
+
+
 @app.get("/health")
 def health():
     try:
