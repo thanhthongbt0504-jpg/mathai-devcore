@@ -414,7 +414,7 @@ def api_diagnostics():
         db.session.rollback()
         database_status = "unavailable"
     return jsonify(
-        phase="06-workflow-automation",
+        phase="05-operations-diagnostics",
         database=database_status,
         ai_enabled=os.environ.get("AI_ENABLED", "false").lower() == "true",
         configuration=checks,
