@@ -261,6 +261,33 @@ class AdminAppTests(unittest.TestCase):
         with devcore.app.app_context():
             self.assertEqual(devcore.Task.query.count(), 0)
 
+    def test_task_csv_export_requires_admin(self):
+        response = self.client.get("/admin/export/tasks.csv")
+        self.assertEqual(response.status_code, 302)
+
+    def test_admin_task_csv_export_is_no_store_and_formula_safe(self):
+        self.login()
+        with devcore.app.app_context():
+            devcore.db.session.add(
+                devcore.Task(
+                    title="=HYPERLINK(\\\"https://example.invalid\\\")",
+                    instruction="Ordinary task instruction",
+                    status="queued",
+                )
+            )
+            devcore.db.session.commit()
+        response = self.client.get("/admin/export/tasks.csv")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.headers.get("Content-Type", ""))
+        self.assertIn("attachment;", response.headers.get("Content-Disposition", ""))
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+        body = response.get_data(as_text=True)
+        self.assertIn("'=HYPERLINK", body)
+        self.assertIn("Ordinary task instruction", body)
+        self.assertNotIn("SECRET_KEY", body)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.AuditLog.query.filter_by(event="tasks_exported").count(), 1)
+
     def test_diagnostics_requires_admin(self):
         response = self.client.get("/api/diagnostics")
         self.assertEqual(response.status_code, 302)
