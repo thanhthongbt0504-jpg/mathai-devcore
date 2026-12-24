@@ -17,7 +17,7 @@ Set these optional Render environment variables to select model IDs:
 - `GEMINI_MODEL` (set to a model ID supported by the Gemini API account)
 - `AI_DAILY_TASK_LIMIT` (default: 3; hard-capped at 5)
 
-AI calls are blocked unless `AI_ENABLED=true`. API calls can incur charges; an adult account owner must approve spending first. Keep keys only in Render Environment Variables; never commit them to GitHub. The proposal action is limited to one attempt per task and the configured daily limit. Failed attempts are not retried automatically. The patch is limited to 3 existing `.py`, `.html`, `.css`, or `.js` files (24,000 characters each); tests, migrations, hidden files, dependencies, workflows, and deployment settings are excluded. Gemini performs a static review only; no tests are claimed to have run. A human must inspect the draft PR and test it before merging.
+AI calls are blocked unless `AI_ENABLED=true`. API calls can incur charges; an adult account owner must approve spending first. Keep keys only in Render Environment Variables; never commit them to GitHub. The proposal action is limited to one attempt per task and the configured daily limit. Failed attempts are not retried automatically. The patch is limited to 3 existing `.py`, `.html`, `.css`, or `.js` files (24,000 characters each); tests, migrations, hidden files, dependencies, workflows, and deployment settings are excluded. Gemini performs a static review only; no tests are claimed to have run. A human must inspect the draft PR and test it before merging. The repository includes `tests/test_app.py`; GitHub Actions runs `python -m unittest discover -s tests -v` as part of Phase 02 CI.
 
 ## Additional Render variables for the proposal pipeline
 
@@ -33,17 +33,7 @@ Keep `AI_ENABLED=false` if any key, model ID, permission, or budget is not ready
 
 ## Deploy to Render from Android
 
-1. Download and unzip this project.
-2. Open GitHub in Chrome and create a **new private repository**, e.g. `mathai-devcore`.
-3. Upload the contents of this folder to that repository (not the parent folder).
-4. Open Render in Chrome and sign in.
-5. Choose **New + → Blueprint** and connect the new repository.
-6. Render reads `render.yaml`. Review the web service and PostgreSQL database, then deploy.
-7. In the service's **Environment** page, add:
-   - `ADMIN_USERNAME`: choose a username
-   - `ADMIN_PASSWORD_HASH`: paste the generated Werkzeug password hash
-8. Save changes and wait for deployment. Open the service URL and sign in.
-9. Check `https://YOUR-SERVICE.onrender.com/health`; expected response is `{"status":"ok","database":"connected",...}`.
+An existing Render service and GitHub repository are already configured for this project. Do not create a replacement repository or service for routine Phase 02 updates. The `phase-02-ai-engine` branch is the integration branch; review its pull request before merging to `main`. After an approved merge, confirm the Render deployment and check `/health` before treating the release as live.
 
 ## Generate an Admin password hash
 
@@ -74,9 +64,9 @@ Open `http://127.0.0.1:5000`.
 
 ## Security notes
 
-- Keep the repository private.
-- Never commit `.env`, API keys, passwords, database URLs, or deploy hooks.
+- This repository is currently public by the project owner's choice; assume all committed source and documentation are publicly visible.
+- Never commit `.env`, API keys, passwords, database URLs, or deploy hooks. Store secrets only in Render Environment Variables.
 - Use a unique, long admin password and enable MFA on GitHub/Render.
-- Phase 02 supports AI planning and review only; generated code is never executed and GitHub is not written by the AI pipeline.
+- Phase 02 can propose code changes on a separate branch and open a draft Pull Request after review. Generated code is never executed, merged, or deployed automatically.
 - Keep deployment approval manual. Review every proposed change before merging.
 - Render's free web services may sleep when idle; continuous availability generally requires an eligible paid service plan. Database pricing and availability are separate.
