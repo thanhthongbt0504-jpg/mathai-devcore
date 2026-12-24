@@ -11,10 +11,13 @@
   <header class="topbar">
     <a class="brand" href="{{ url_for('dashboard') }}">MATHAI <span>DEVCORE</span></a>
     {% if session.get('admin_authenticated') %}
+    <nav style="display:flex;align-items:center;gap:12px">
+      <a class="btn btn-ghost" href="{{ url_for('orchestration_console') }}">Orchestration</a>
     <form method="post" action="{{ url_for('logout') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn-ghost" type="submit">Đăng xuất</button>
     </form>
+    </nav>
     {% endif %}
   </header>
   <main class="container">
@@ -25,6 +28,6 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
-  <footer> MATHAI DEVCORE · Phase 02 · {{ current_year }} </footer>
+  <footer> MATHAI DEVCORE · Phase 11 · {{ current_year }} </footer>
 </body>
 </html>

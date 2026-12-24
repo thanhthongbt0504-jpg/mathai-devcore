@@ -273,7 +273,7 @@ class AdminAppTests(unittest.TestCase):
         self.assertEqual(response.get_json()["tasks_total"], 2)
         self.assertEqual(response.get_json()["tasks_queued"], 1)
         self.assertEqual(response.get_json()["deployment_approval"], "manual")
-        self.assertEqual(response.get_json()["phase"], "10-release-readiness")
+        self.assertEqual(response.get_json()["phase"], "11-autonomous-orchestration")
 
     def test_task_form_rejects_oversized_fields(self):
         self.login()
@@ -374,7 +374,7 @@ class AdminAppTests(unittest.TestCase):
         response = self.client.get("/api/diagnostics")
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
-        self.assertEqual(data["phase"], "10-release-readiness")
+        self.assertEqual(data["phase"], "11-autonomous-orchestration")
         self.assertEqual(data["database"], "connected")
         self.assertFalse(data["secrets_exposed"])
         self.assertTrue(data["configuration"]["github_token"])
@@ -387,7 +387,7 @@ class AdminAppTests(unittest.TestCase):
         data = response.get_json()
         self.assertEqual(data["version"], "1.0.0-rc.1")
         self.assertEqual(data["release_channel"], "candidate")
-        self.assertEqual(data["phase"], "10-release-readiness")
+        self.assertEqual(data["phase"], "11-autonomous-orchestration")
         self.assertEqual(data["service"], "MATHAI DEVCORE")
         self.assertEqual(data["approval_mode"], "manual")
         self.assertFalse(data["automatic_code_execution"])
@@ -399,7 +399,7 @@ class AdminAppTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["database"], "connected")
-        self.assertEqual(response.get_json()["service"], "mathai-devcore-phase10")
+        self.assertEqual(response.get_json()["service"], "mathai-devcore-phase11")
 
 
 if __name__ == "__main__":

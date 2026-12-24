@@ -4,6 +4,7 @@ import hmac
 import io
 import os
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
@@ -14,6 +15,7 @@ from werkzeug.security import check_password_hash
 
 from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
 from services.pr_pipeline import PipelineError, build_draft_pull_request
+from services.orchestration import Actor, RunPolicyError, RunState, idempotency_key_hash, next_attempt, safe_event_summary, transition
 from sqlalchemy import or_, text
 
 app = Flask(__name__)
@@ -38,8 +40,8 @@ def resolve_database_url():
     return database_url
 
 
-CURRENT_PHASE = "10-release-readiness"
-CURRENT_HEALTH_SERVICE = "mathai-devcore-phase10"
+CURRENT_PHASE = "11-autonomous-orchestration"
+CURRENT_HEALTH_SERVICE = "mathai-devcore-phase11"
 
 database_url = resolve_database_url()
 
@@ -118,6 +120,33 @@ class AIReviewRun(db.Model):
     gemini_model = db.Column(db.String(100), nullable=False, default="")
     error_message = db.Column(db.String(300), nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class DevelopmentRun(db.Model):
+    """Durable orchestration run; idempotency is enforced by a unique digest."""
+    id = db.Column(db.String(36), primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey("task.id"), nullable=False, index=True)
+    state = db.Column(db.String(32), nullable=False, default="QUEUED", index=True)
+    idempotency_key_hash = db.Column(db.String(64), nullable=False, unique=True)
+    attempt_count = db.Column(db.Integer, nullable=False, default=0)
+    safe_error_code = db.Column(db.String(64), nullable=False, default="")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    started_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    finished_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    events = db.relationship("RunEvent", order_by="RunEvent.id", lazy="select")
+
+
+class RunEvent(db.Model):
+    """Append-only event record; never stores prompts, provider payloads, or secrets."""
+    id = db.Column(db.Integer, primary_key=True)
+    run_id = db.Column(db.String(36), db.ForeignKey("development_run.id"), nullable=False, index=True)
+    event_type = db.Column(db.String(32), nullable=False)
+    from_state = db.Column(db.String(32), nullable=False, default="")
+    to_state = db.Column(db.String(32), nullable=False)
+    actor_type = db.Column(db.String(16), nullable=False)
+    redacted_summary = db.Column(db.String(180), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
 
 
 def admin_required(fn):
@@ -556,6 +585,143 @@ def api_status():
         deployment_approval="manual",
     )
 
+
+
+@app.get("/admin/orchestration")
+@admin_required
+def orchestration_console():
+    tasks = Task.query.order_by(Task.created_at.desc(), Task.id.desc()).limit(50).all()
+    runs = DevelopmentRun.query.order_by(DevelopmentRun.created_at.desc()).limit(100).all()
+    return render_template(
+        "orchestration.html",
+        tasks=tasks,
+        runs=runs,
+        idempotency_keys={task.id: secrets.token_urlsafe(24) for task in tasks},
+    )
+
+
+@app.get("/api/runs")
+@admin_required
+def list_development_runs():
+    runs = DevelopmentRun.query.order_by(DevelopmentRun.created_at.desc()).limit(100).all()
+    return jsonify(runs=[{
+        "id": run.id, "task_id": run.task_id, "state": run.state,
+        "attempt_count": run.attempt_count, "safe_error_code": run.safe_error_code,
+        "created_at": run.created_at.isoformat(), "updated_at": run.updated_at.isoformat(),
+    } for run in runs])
+
+
+@app.get("/api/runs/<run_id>")
+@admin_required
+def get_development_run(run_id):
+    run = db.session.get(DevelopmentRun, run_id)
+    if run is None:
+        return jsonify(error="Run not found."), 404
+    events = RunEvent.query.filter_by(run_id=run.id).order_by(RunEvent.id.asc()).all()
+    return jsonify(
+        run={
+            "id": run.id, "task_id": run.task_id, "state": run.state,
+            "attempt_count": run.attempt_count, "safe_error_code": run.safe_error_code,
+            "created_at": run.created_at.isoformat(), "updated_at": run.updated_at.isoformat(),
+            "started_at": run.started_at.isoformat() if run.started_at else None,
+            "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        },
+        events=[{
+            "event_type": event.event_type, "from_state": event.from_state,
+            "to_state": event.to_state, "actor_type": event.actor_type,
+            "summary": event.redacted_summary, "created_at": event.created_at.isoformat(),
+        } for event in events],
+    )
+
+
+@app.post("/api/tasks/<int:task_id>/runs")
+@admin_required
+def create_development_run(task_id):
+    if not valid_csrf():
+        return jsonify(error="Invalid request token."), 400
+    task = db.session.get(Task, task_id)
+    if task is None:
+        return jsonify(error="Task not found."), 404
+    raw_key = request.form.get("idempotency_key", "")
+    try:
+        key_hash = idempotency_key_hash(raw_key)
+    except RunPolicyError:
+        return jsonify(error="A valid idempotency key is required (1–256 characters)."), 400
+
+    existing = DevelopmentRun.query.filter_by(idempotency_key_hash=key_hash).first()
+    if existing:
+        return jsonify(run_id=existing.id, state=existing.state, duplicate=True), 200
+
+    run = DevelopmentRun(
+        id=str(uuid.uuid4()), task_id=task.id,
+        state=RunState.QUEUED.value, idempotency_key_hash=key_hash,
+    )
+    event = RunEvent(
+        run_id=run.id, event_type="STATE_CHANGED", from_state="",
+        to_state=RunState.QUEUED.value, actor_type=Actor.ADMIN.value,
+        redacted_summary="STATE_CHANGED: NONE -> QUEUED",
+    )
+    try:
+        db.session.add(run)
+        db.session.add(event)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        # Unique constraint is the concurrency-safe idempotency boundary.
+        existing = DevelopmentRun.query.filter_by(idempotency_key_hash=key_hash).first()
+        if existing:
+            return jsonify(run_id=existing.id, state=existing.state, duplicate=True), 200
+        return jsonify(error="Could not create run safely; no retry was attempted."), 409
+    return jsonify(run_id=run.id, state=run.state, duplicate=False), 201
+
+
+@app.post("/api/runs/<run_id>/actions")
+@admin_required
+def act_on_development_run(run_id):
+    if not valid_csrf():
+        return jsonify(error="Invalid request token."), 400
+    run = db.session.execute(
+        db.select(DevelopmentRun).where(DevelopmentRun.id == run_id).with_for_update()
+    ).scalar_one_or_none()
+    if run is None:
+        return jsonify(error="Run not found."), 404
+    action = request.form.get("action", "").strip().lower()
+    previous = run.state
+    now = datetime.now(timezone.utc)
+
+    try:
+        if action == "cancel":
+            result = transition(run.state, RunState.CANCELLED, Actor.ADMIN)
+            run.state = result.current.value
+            run.safe_error_code = "CANCELLED_BY_ADMIN"
+            run.finished_at = now
+            event_type = "CANCEL_REQUESTED"
+        elif action == "retry":
+            if run.state != RunState.FAILED.value:
+                raise RunPolicyError("Only failed runs can be retried.")
+            run.attempt_count = next_attempt(run.attempt_count, Actor.ADMIN)
+            result = transition(run.state, RunState.QUEUED, Actor.ADMIN)
+            run.state = result.current.value
+            run.safe_error_code = ""
+            run.finished_at = None
+            event_type = "RETRY_REQUESTED"
+        else:
+            raise RunPolicyError("Action is not allowed.")
+        run.updated_at = now
+        summary = safe_event_summary(event_type, previous, run.state)
+        db.session.add(RunEvent(
+            run_id=run.id, event_type=event_type, from_state=previous,
+            to_state=run.state, actor_type=Actor.ADMIN.value,
+            redacted_summary=summary,
+        ))
+        db.session.commit()
+    except RunPolicyError as exc:
+        db.session.rollback()
+        return jsonify(error=str(exc)), 409
+    except Exception:
+        db.session.rollback()
+        return jsonify(error="Could not update run safely."), 409
+    return jsonify(run_id=run.id, state=run.state, attempt_count=run.attempt_count), 200
 
 
 if __name__ == "__main__":
