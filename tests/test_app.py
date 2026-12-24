@@ -204,6 +204,63 @@ class AdminAppTests(unittest.TestCase):
             self.assertEqual(devcore.db.session.get(devcore.Task, task_id).status, "completed")
             self.assertEqual(devcore.AuditLog.query.filter_by(event="task_status_changed").count(), 0)
 
+    def test_task_status_transition_rejects_missing_csrf(self):
+        self.login()
+        with devcore.app.app_context():
+            task = devcore.Task(title="CSRF workflow", instruction="Must not change")
+            devcore.db.session.add(task)
+            devcore.db.session.commit()
+            task_id = task.id
+        response = self.client.post(f"/tasks/{task_id}/status", data={"status": "running"})
+        self.assertEqual(response.status_code, 400)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.db.session.get(devcore.Task, task_id).status, "queued")
+
+    def test_failed_task_can_only_be_manually_requeued(self):
+        self.login()
+        with devcore.app.app_context():
+            task = devcore.Task(title="Manual retry", instruction="No automatic execution", status="failed")
+            devcore.db.session.add(task)
+            devcore.db.session.commit()
+            task_id = task.id
+        page = self.client.get(f"/tasks/{task_id}")
+        token = self.csrf_from(page)
+        response = self.client.post(
+            f"/tasks/{task_id}/status",
+            data={"status": "queued", "csrf_token": token},
+        )
+        self.assertEqual(response.status_code, 302)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.db.session.get(devcore.Task, task_id).status, "queued")
+
+    def test_api_status_requires_admin_and_reports_counts(self):
+        denied = self.client.get("/api/status")
+        self.assertEqual(denied.status_code, 302)
+        self.login()
+        with devcore.app.app_context():
+            devcore.db.session.add_all([
+                devcore.Task(title="Status queued", instruction="x", status="queued"),
+                devcore.Task(title="Status done", instruction="y", status="completed"),
+            ])
+            devcore.db.session.commit()
+        response = self.client.get("/api/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["tasks_total"], 2)
+        self.assertEqual(response.get_json()["tasks_queued"], 1)
+        self.assertEqual(response.get_json()["deployment_approval"], "manual")
+
+    def test_task_form_rejects_oversized_fields(self):
+        self.login()
+        page = self.client.get("/tasks/new")
+        token = self.csrf_from(page)
+        response = self.client.post(
+            "/tasks/new",
+            data={"title": "Too long", "instruction": "x" * 10001, "csrf_token": token},
+        )
+        self.assertEqual(response.status_code, 200)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.Task.query.count(), 0)
+
     def test_diagnostics_requires_admin(self):
         response = self.client.get("/api/diagnostics")
         self.assertEqual(response.status_code, 302)
