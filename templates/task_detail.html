@@ -6,6 +6,32 @@
   <div class="section-head"><h2>{{ task.title }}</h2><span class="status">{{ task.status }}</span></div>
   <p class="muted">Tạo lúc: {{ task.created_at.strftime('%d/%m/%Y %H:%M UTC') if task.created_at else '' }}</p>
   <h3>Yêu cầu</h3><div class="instruction">{{ task.instruction }}</div>
-  <div class="notice">Nhiệm vụ đang được lưu chờ. Chức năng thực thi AI sẽ được triển khai ở Phase 02–03.</div>
+  <div class="notice">AI có thể tạo kế hoạch hoặc đề xuất bản vá trong nhánh riêng và Draft Pull Request sau khi Gemini đánh giá. Không chạy mã nguồn, không merge và không deploy tự động. Admin phải kiểm tra toàn bộ thay đổi trước khi quyết định.</div>
+    <form method="post" action="{{ url_for('analyze_task', task_id=task.id) }}" class="form" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit" {% if ai_run %}disabled{% endif %}>{{ 'AI đã xử lý nhiệm vụ này' if ai_run else 'Phân tích bằng OpenAI + Gemini' }}</button>
+    <p class="tiny muted">Mỗi nhiệm vụ chỉ được gửi AI một lần; giới hạn tối đa 3 nhiệm vụ/24 giờ (có thể cấu hình). API có thể phát sinh phí.</p>
+  </form>
+  <form method="post" action="{{ url_for('build_pr', task_id=task.id) }}" class="form" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit" {% if proposal %}disabled{% endif %}>{{ 'Đã có đề xuất PR' if proposal else 'AI tạo bản vá + Draft Pull Request' }}</button>
+    <p class="tiny muted">Gọi cả OpenAI và Gemini, có thể phát sinh phí. Chỉ tạo nhánh và Draft PR; không merge, không deploy.</p>
+  </form>
+  {% if proposal %}
+  <section class="section">
+    <h3>Đề xuất mã nguồn: {{ proposal.status }}</h3>
+    {% if proposal.error_message %}<p class="flash error">{{ proposal.error_message }}</p>{% endif %}
+    {% if proposal.pr_url %}<p><a href="{{ proposal.pr_url }}" target="_blank" rel="noopener">Mở Draft Pull Request #{{ proposal.pr_number }}</a></p>{% endif %}
+    {% if proposal.branch %}<p class="muted">Nhánh: {{ proposal.branch }}</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if ai_run %}
+  <section class="section">
+    <h3>Trạng thái AI: {{ ai_run.status }}</h3>
+    {% if ai_run.error_message %}<p class="flash error">{{ ai_run.error_message }}</p>{% endif %}
+    {% if ai_run.plan_text %}<h3>Kế hoạch OpenAI · {{ ai_run.openai_model }}</h3><pre class="instruction">{{ ai_run.plan_text }}</pre>{% endif %}
+    {% if ai_run.review_text %}<h3>Đánh giá Gemini · {{ ai_run.gemini_model }}</h3><pre class="instruction">{{ ai_run.review_text }}</pre>{% endif %}
+  </section>
+  {% endif %}
 </section>
 {% endblock %}
