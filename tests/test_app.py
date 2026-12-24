@@ -151,6 +151,23 @@ class AdminAppTests(unittest.TestCase):
             self.assertEqual(event.detail, "Login attempt rejected")
             self.assertNotIn("unknown-user", event.detail)
 
+    def test_diagnostics_requires_admin(self):
+        response = self.client.get("/api/diagnostics")
+        self.assertEqual(response.status_code, 302)
+
+    def test_diagnostics_reports_readiness_without_secret_values(self):
+        self.login()
+        os.environ["GITHUB_TOKEN"] = "test-secret-value"
+        response = self.client.get("/api/diagnostics")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["phase"], "05-operations-diagnostics")
+        self.assertEqual(data["database"], "connected")
+        self.assertFalse(data["secrets_exposed"])
+        self.assertTrue(data["configuration"]["github_token"])
+        self.assertNotIn("test-secret-value", response.get_data(as_text=True))
+        os.environ.pop("GITHUB_TOKEN", None)
+
     def test_health_endpoint_checks_database(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
