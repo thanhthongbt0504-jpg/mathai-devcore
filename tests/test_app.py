@@ -69,6 +69,42 @@ class AdminAppTests(unittest.TestCase):
             task = devcore.Task.query.filter_by(title="Regression test task").one()
             self.assertEqual(task.status, "queued")
 
+    def test_dashboard_search_and_status_filter(self):
+        self.login()
+        with devcore.app.app_context():
+            devcore.db.session.add_all([
+                devcore.Task(title="Algebra task", instruction="Solve equations", status="queued"),
+                devcore.Task(title="Geometry task", instruction="Find triangle area", status="completed"),
+            ])
+            devcore.db.session.commit()
+
+        search = self.client.get("/dashboard?q=Algebra")
+        self.assertEqual(search.status_code, 200)
+        self.assertIn(b"Algebra task", search.data)
+        self.assertNotIn(b"Geometry task", search.data)
+
+        filtered = self.client.get("/dashboard?status=completed")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertIn(b"Geometry task", filtered.data)
+        self.assertNotIn(b"Algebra task", filtered.data)
+
+    def test_dashboard_paginates_tasks(self):
+        self.login()
+        with devcore.app.app_context():
+            devcore.db.session.add_all([
+                devcore.Task(title=f"Task {i:02d}", instruction="Pagination test")
+                for i in range(25)
+            ])
+            devcore.db.session.commit()
+
+        first = self.client.get("/dashboard")
+        second = self.client.get("/dashboard?page=2")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertIn(b"Trang 1 / 2", first.data)
+        self.assertIn(b"Trang 2 / 2", second.data)
+        self.assertIn(b"Task 00", second.data)
+
     def test_ai_actions_stay_disabled_without_api_calls(self):
         self.login()
         with devcore.app.app_context():

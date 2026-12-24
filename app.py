@@ -9,7 +9,7 @@ from werkzeug.security import check_password_hash
 
 from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
 from services.pr_pipeline import PipelineError, build_draft_pull_request
-from sqlalchemy import text
+from sqlalchemy import or_, text
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "")
@@ -140,11 +140,44 @@ def logout():
 @app.route("/dashboard")
 @admin_required
 def dashboard():
-    tasks = Task.query.order_by(Task.created_at.desc()).limit(30).all()
+    search_query = request.args.get("q", "").strip()[:100]
+    status_filter = request.args.get("status", "").strip().lower()
+    allowed_statuses = {"queued", "running", "completed", "failed"}
+    if status_filter not in allowed_statuses:
+        status_filter = ""
+
+    query = Task.query
+    if search_query:
+        pattern = f"%{search_query}%"
+        query = query.filter(or_(Task.title.ilike(pattern), Task.instruction.ilike(pattern)))
+    if status_filter:
+        query = query.filter_by(status=status_filter)
+
+    total_filtered = query.count()
+    per_page = 20
+    try:
+        page = max(1, int(request.args.get("page", "1")))
+    except (TypeError, ValueError):
+        page = 1
+    pages = max(1, (total_filtered + per_page - 1) // per_page)
+    page = min(page, pages)
+    tasks = query.order_by(Task.created_at.desc(), Task.id.desc()).offset((page - 1) * per_page).limit(per_page).all()
+
     total = Task.query.count()
     queued = Task.query.filter_by(status="queued").count()
     logs = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(10).all()
-    return render_template("dashboard.html", tasks=tasks, total=total, queued=queued, logs=logs)
+    return render_template(
+        "dashboard.html",
+        tasks=tasks,
+        total=total,
+        queued=queued,
+        logs=logs,
+        search_query=search_query,
+        status_filter=status_filter,
+        page=page,
+        pages=pages,
+        total_filtered=total_filtered,
+    )
 
 
 @app.route("/tasks/new", methods=["GET", "POST"])

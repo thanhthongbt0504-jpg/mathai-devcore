@@ -1,13 +1,17 @@
-name: Phase 02 CI
+name: MATHAI DEVCORE CI
 
 on:
   push:
     branches:
       - phase-02-ai-engine
+      - phase-03-task-operations
+      - phase-04-security-observability
   pull_request:
     branches:
       - main
       - phase-02-ai-engine
+      - phase-03-task-operations
+      - phase-04-security-observability
 
 permissions:
   contents: read
