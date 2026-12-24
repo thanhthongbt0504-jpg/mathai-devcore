@@ -1,27 +1,31 @@
-# Phase 11 implementation — first slice
+# Phase 11 implementation status
 
-Status: **partial implementation; not a completed Phase 11 release**.
+Status: **implementation slice 2 delivered; review and CI pending. Not a completed release.**
 
-## Included
-- Pure, deterministic lifecycle state-transition allowlist.
-- Admin-only cancellation, recovery from NEEDS_ADMIN, and retry authorization.
-- Strict retry counter cap (3).
-- One-way SHA-256 idempotency-key hashing helper; raw keys are not returned.
-- Safe error-code allowlist and enum-only audit summary helper.
-- Focused unit tests for allowed/forbidden transitions and policy boundaries.
+## Implemented on the Phase 11 branch
+- Deterministic lifecycle transition allowlist with terminal-state protection.
+- Admin-gated cancellation and retry policy; retry cap is three.
+- SHA-256 digest helper for idempotency keys; raw keys are not stored.
+- Safe error-code allowlist and enum-only event summaries.
+- Durable `DevelopmentRun` and `RunEvent` SQLAlchemy models.
+- Alembic revision `0003_development_runs`, following revision 0002.
+- Admin-only run list/detail endpoints.
+- CSRF-protected run creation and cancel/retry action endpoint.
+- Unique database constraint on the idempotency digest; duplicate requests return the existing run.
+- Audit timeline stores state metadata only, not prompts, provider responses, credentials, or raw request keys.
+- API and migration regression tests.
 
-## Not yet implemented
-- Durable DevelopmentRun and append-only RunEvent database models.
-- Alembic migration and PostgreSQL concurrency/idempotency constraints.
-- Admin-only HTTP endpoints, CSRF-protected cancel/retry controls, and run timeline UI.
-- Provider/GitHub adapter capability enforcement at the orchestration boundary.
-- Concurrent request tests and PostgreSQL-backed CI.
+## Safety boundaries
+- Creating a run records `QUEUED`; it does not start a worker or invoke an AI provider.
+- The API has no action for code execution, shell access, merge, deployment, database restore, or secret changes.
+- Only Admin can create runs, cancel runs, or request a bounded retry.
+- AI provider calls remain disabled by the existing `AI_ENABLED=false` configuration.
+- No production migration, backup, restore, or Render deploy was performed.
 
-## Safety boundary
-This slice has no provider, GitHub, subprocess, shell, SQL, deployment, or code-execution side effects. It does not enable AI calls, merge PRs, deploy, or mutate production data.
-
-## Next implementation steps
-1. Add durable run/event models and a reviewed Alembic revision.
-2. Implement transactional state changes with unique idempotency keys and optimistic/concurrency protection.
-3. Add Admin-only API/UI actions and redacted audit timeline.
-4. Test against disposable PostgreSQL and require CI on the exact PR head.
+## Remaining acceptance work
+1. Run CI on the exact branch head and fix any failures.
+2. Review concurrency behavior on PostgreSQL; unique idempotency constraint is present, but race behavior needs database-backed testing.
+3. Add explicit test coverage for retry limits and terminal-state behavior through the API.
+4. Add Admin UI for run timeline and actions.
+5. Independently review the migration, authorization, and event immutability controls.
+6. Keep production migration and deployment as separately approved operations after backup/restore verification.
