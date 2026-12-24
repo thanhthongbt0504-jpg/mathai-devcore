@@ -29,9 +29,9 @@ class MigrationTests(unittest.TestCase):
             tables = set(inspect(devcore.db.engine).get_table_names())
             self.assertTrue(
                 {"task", "audit_log", "code_proposal", "webhook_event",
-                 "ai_review_run", "alembic_version"}.issubset(tables)
+                 "ai_review_run", "development_run", "run_event", "alembic_version"}.issubset(tables)
             )
-        self.assertEqual(self.current_revision(), "0002_add_webhook_event")
+        self.assertEqual(self.current_revision(), "0003_development_runs")
 
     def test_existing_phase02_schema_stamps_then_upgrades_without_losing_data(self):
         # The deployed Phase 02 database has these four tables; webhook_event is new.
