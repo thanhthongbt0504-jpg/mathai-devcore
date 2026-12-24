@@ -2,7 +2,7 @@
 {% block title %}Dashboard · MATHAI DEVCORE{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><div class="eyebrow">CONTROL CENTER / PHASE 02</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý nhiệm vụ nâng cấp MATHAI.</p></div>
+  <div><div class="eyebrow">CONTROL CENTER / PHASE 03</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý và vận hành nhiệm vụ MATHAI.</p></div>
   <a class="btn btn-primary" href="{{ url_for('new_task') }}">＋ Giao nhiệm vụ</a>
 </div>
 <div class="stats">
@@ -11,7 +11,18 @@
   <div class="stat panel"><span>AI Developer</span><strong class="small-status">Chưa bật</strong></div>
 </div>
 <section class="panel section">
-  <div class="section-head"><h2>Nhiệm vụ gần đây</h2><span class="pill">Tối đa 30</span></div>
+  <div class="section-head"><h2>Quản lý nhiệm vụ</h2><span class="pill">{{ total_filtered }} kết quả</span></div>
+  <form method="get" action="{{ url_for('dashboard') }}" class="form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <input type="search" name="q" value="{{ search_query }}" maxlength="100" placeholder="Tìm tên hoặc nội dung nhiệm vụ..." aria-label="Tìm nhiệm vụ" style="flex:1;min-width:180px">
+    <select name="status" aria-label="Lọc trạng thái">
+      <option value="">Tất cả trạng thái</option>
+      {% for value, label in [('queued','Đang chờ'),('running','Đang xử lý'),('completed','Hoàn tất'),('failed','Thất bại')] %}
+      <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-primary" type="submit">Lọc</button>
+    <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Xóa lọc</a>
+  </form>
   {% if tasks %}
   <div class="task-list">
     {% for task in tasks %}
@@ -21,8 +32,15 @@
     </a>
     {% endfor %}
   </div>
+  <div class="section-head" style="margin-top:16px">
+    <span class="muted">Trang {{ page }} / {{ pages }}</span>
+    <div style="display:flex;gap:8px">
+      {% if page > 1 %}<a class="btn btn-ghost" href="{{ url_for('dashboard', q=search_query, status=status_filter, page=page-1) }}">← Trước</a>{% endif %}
+      {% if page < pages %}<a class="btn btn-ghost" href="{{ url_for('dashboard', q=search_query, status=status_filter, page=page+1) }}">Sau →</a>{% endif %}
+    </div>
+  </div>
   {% else %}
-  <div class="empty">Chưa có nhiệm vụ. Hãy tạo nhiệm vụ đầu tiên.</div>
+  <div class="empty">{% if search_query or status_filter %}Không tìm thấy nhiệm vụ phù hợp.{% else %}Chưa có nhiệm vụ. Hãy tạo nhiệm vụ đầu tiên.{% endif %}</div>
   {% endif %}
 </section>
 <section class="panel section">
@@ -33,5 +51,5 @@
   <p class="muted">Chưa có hoạt động.</p>
   {% endfor %}
 </section>
-<div class="notice"><strong>Phase 02:</strong> Đã có luồng lập kế hoạch OpenAI, Gemini đánh giá và đề xuất Draft Pull Request trên nhánh riêng. Mở một nhiệm vụ để xem các thao tác AI. AI đang tắt an toàn cho đến khi Admin bật cấu hình sau khi xác nhận ngân sách API.</div>
+<div class="notice"><strong>Phase 03:</strong> Đã có luồng lập kế hoạch OpenAI, Gemini đánh giá và đề xuất Draft Pull Request trên nhánh riêng. Mở một nhiệm vụ để xem các thao tác AI. AI đang tắt an toàn cho đến khi Admin bật cấu hình sau khi xác nhận ngân sách API.</div>
 {% endblock %}
