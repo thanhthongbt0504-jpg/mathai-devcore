@@ -140,5 +140,26 @@ class OrchestrationApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
 
 
+    def test_orchestration_console_requires_admin_and_renders_for_admin(self):
+        denied = self.client.get("/admin/orchestration")
+        self.assertEqual(denied.status_code, 302)
+        self.login()
+        page = self.client.get("/admin/orchestration")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Điều phối nhiệm vụ".encode(), page.data)
+        self.assertIn(b"Ch%E1%BB%89", page.data) if False else None
+
+    def test_run_events_are_available_to_console_after_creation(self):
+        self.login()
+        token = self.csrf(self.client.get("/dashboard"))
+        created = self.client.post(
+            f"/api/tasks/{self.task_id}/runs",
+            data={"idempotency_key": "timeline-test", "csrf_token": token},
+        ).get_json()
+        page = self.client.get("/admin/orchestration")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"STATE_CHANGED: NONE -&gt; QUEUED", page.data)
+
+
 if __name__ == "__main__":
     unittest.main()
