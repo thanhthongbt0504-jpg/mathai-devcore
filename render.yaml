@@ -25,5 +25,5 @@ services:
 databases:
   - name: mathai-devcore-db
     plan: free
-    databaseName: mathai_devcore
-    user: mathai_devcore
+    databaseName: mathai_devcore_db
+    user: mathai_devcore_db_user
