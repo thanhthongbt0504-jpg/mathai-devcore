@@ -126,6 +126,56 @@ class OrchestrationApiTests(unittest.TestCase):
             self.assertEqual(run.state, "QUEUED")
             self.assertEqual(devcore.RunEvent.query.filter_by(run_id=run.id).count(), 1)
 
+    def test_retry_requires_failed_state_and_enforces_attempt_limit(self):
+        self.login()
+        token = self.csrf(self.client.get("/dashboard"))
+        created = self.client.post(
+            f"/api/tasks/{self.task_id}/runs",
+            data={"idempotency_key": "retry-api", "csrf_token": token},
+        ).get_json()
+        run_id = created["run_id"]
+
+        with devcore.app.app_context():
+            run = devcore.db.session.get(devcore.DevelopmentRun, run_id)
+            run.state = "FAILED"
+            run.safe_error_code = "PROVIDER_TIMEOUT"
+            devcore.db.session.commit()
+
+        retried = self.client.post(
+            f"/api/runs/{run_id}/actions",
+            data={"action": "retry", "csrf_token": token},
+        )
+        self.assertEqual(retried.status_code, 200)
+        self.assertEqual(retried.get_json()["state"], "QUEUED")
+        self.assertEqual(retried.get_json()["attempt_count"], 1)
+
+        with devcore.app.app_context():
+            run = devcore.db.session.get(devcore.DevelopmentRun, run_id)
+            self.assertEqual(run.state, "QUEUED")
+            self.assertEqual(run.attempt_count, 1)
+            self.assertEqual(run.safe_error_code, "")
+            self.assertEqual(
+                devcore.RunEvent.query.filter_by(run_id=run_id).count(), 2
+            )
+
+            run.state = "FAILED"
+            run.attempt_count = 3
+            run.safe_error_code = "PROVIDER_TIMEOUT"
+            devcore.db.session.commit()
+
+        blocked = self.client.post(
+            f"/api/runs/{run_id}/actions",
+            data={"action": "retry", "csrf_token": token},
+        )
+        self.assertEqual(blocked.status_code, 409)
+        with devcore.app.app_context():
+            run = devcore.db.session.get(devcore.DevelopmentRun, run_id)
+            self.assertEqual(run.state, "FAILED")
+            self.assertEqual(run.attempt_count, 3)
+            self.assertEqual(
+                devcore.RunEvent.query.filter_by(run_id=run_id).count(), 2
+            )
+
     def test_invalid_csrf_cannot_cancel(self):
         self.login()
         token = self.csrf(self.client.get("/dashboard"))
