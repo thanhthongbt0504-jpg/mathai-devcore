@@ -1,4 +1,6 @@
 import csv
+import hashlib
+import hmac
 import io
 import os
 import secrets
@@ -73,6 +75,16 @@ class CodeProposal(db.Model):
     status = db.Column(db.String(24), nullable=False, default="created")
     error_message = db.Column(db.String(500), nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class WebhookEvent(db.Model):
+    """Verified GitHub webhook receipt; raw payloads and secrets are never stored."""
+    id = db.Column(db.Integer, primary_key=True)
+    delivery_id = db.Column(db.String(120), nullable=False, unique=True, index=True)
+    event_name = db.Column(db.String(100), nullable=False)
+    action = db.Column(db.String(100), nullable=False, default="")
+    payload_sha256 = db.Column(db.String(64), nullable=False)
+    received_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
 class AIReviewRun(db.Model):
@@ -383,6 +395,46 @@ def build_pr(task_id):
             db.session.commit()
         flash("Lỗi nội bộ. Không tự thử lại để tránh gọi API ngoài ý muốn.", "error")
     return redirect(url_for("task_detail", task_id=task.id))
+
+
+@app.post("/webhooks/github")
+def github_webhook():
+    """Verify GitHub HMAC signatures and record metadata only; never execute payload instructions."""
+    webhook_secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
+    if not webhook_secret:
+        return jsonify(error="Webhook integration is not configured."), 503
+
+    raw_body = request.get_data(cache=True, as_text=False)
+    supplied_signature = request.headers.get("X-Hub-Signature-256", "")
+    if not supplied_signature.startswith("sha256="):
+        return jsonify(error="Invalid webhook signature."), 403
+
+    expected_signature = "sha256=" + hmac.new(
+        webhook_secret.encode("utf-8"), raw_body, hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected_signature, supplied_signature):
+        return jsonify(error="Invalid webhook signature."), 403
+
+    delivery_id = request.headers.get("X-GitHub-Delivery", "").strip()
+    event_name = request.headers.get("X-GitHub-Event", "").strip()
+    payload = request.get_json(silent=True)
+    if not delivery_id or len(delivery_id) > 120 or not event_name or len(event_name) > 100 or not isinstance(payload, dict):
+        return jsonify(error="Invalid webhook metadata or JSON payload."), 400
+
+    existing = WebhookEvent.query.filter_by(delivery_id=delivery_id).first()
+    if existing:
+        return jsonify(ok=True, duplicate=True), 202
+
+    event = WebhookEvent(
+        delivery_id=delivery_id,
+        event_name=event_name,
+        action=str(payload.get("action", ""))[:100],
+        payload_sha256=hashlib.sha256(raw_body).hexdigest(),
+    )
+    db.session.add(event)
+    db.session.commit()
+    audit("github_webhook_received", f"Verified GitHub event {event_name}; delivery {delivery_id}")
+    return jsonify(ok=True, duplicate=False, recorded=True), 202
 
 
 @app.get("/admin/export/tasks.csv")
