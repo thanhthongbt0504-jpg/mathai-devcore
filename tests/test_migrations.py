@@ -86,6 +86,9 @@ class MigrationTests(unittest.TestCase):
             devcore.db.session.add(task)
             devcore.db.session.commit()
             task_id = task.id
+            # Flask-SQLAlchemy resolves db.engine through the active app context.
+            # Capture the Engine here so worker threads can open independent connections.
+            engine = devcore.db.engine
 
         barrier = Barrier(2)
         digest = "b" * 64
@@ -93,7 +96,7 @@ class MigrationTests(unittest.TestCase):
 
         def insert_run():
             try:
-                with devcore.db.engine.begin() as connection:
+                with engine.begin() as connection:
                     barrier.wait(timeout=10)
                     connection.execute(text("""
                         INSERT INTO development_run
