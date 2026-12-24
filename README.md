@@ -52,6 +52,7 @@ On Android, use a trusted local Python environment with Flask/Werkzeug installed
 - Non-development environments require DATABASE_URL. The application fails closed rather than silently creating a local SQLite database when this variable is missing.
 - Local development may use SQLite only when APP_ENV=development is explicitly set.
 - Render must keep its PostgreSQL connection string in the service Environment settings; never commit or share the value.
+- Production startup no longer calls `db.create_all()`. The schema is managed by Flask-Migrate/Alembic. See `migrations/README.md` before running any migration against an existing database.
 
 ## Local run
 
@@ -64,6 +65,7 @@ export ADMIN_USERNAME="admin"
 export ADMIN_PASSWORD_HASH="your-generated-hash"
 export COOKIE_SECURE="false"
 export APP_ENV="development"
+flask --app app db upgrade
 python app.py
 ```
 
