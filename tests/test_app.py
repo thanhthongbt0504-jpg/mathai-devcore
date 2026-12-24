@@ -2,6 +2,8 @@
 
 All tests use an in-memory SQLite database and keep AI calls disabled.
 """
+import hashlib
+import hmac
 import os
 import re
 import unittest
@@ -260,6 +262,56 @@ class AdminAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         with devcore.app.app_context():
             self.assertEqual(devcore.Task.query.count(), 0)
+
+    def test_github_webhook_rejects_invalid_signature(self):
+        os.environ["GITHUB_WEBHOOK_SECRET"] = "test-webhook-secret"
+        response = self.client.post(
+            "/webhooks/github",
+            data='{"action":"opened"}',
+            content_type="application/json",
+            headers={"X-GitHub-Delivery": "delivery-invalid", "X-GitHub-Event": "pull_request", "X-Hub-Signature-256": "sha256=invalid"},
+        )
+        self.assertEqual(response.status_code, 403)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.WebhookEvent.query.count(), 0)
+        os.environ.pop("GITHUB_WEBHOOK_SECRET", None)
+
+    def test_github_webhook_verifies_signature_and_deduplicates(self):
+        os.environ["GITHUB_WEBHOOK_SECRET"] = "test-webhook-secret"
+        payload = b'{"action":"opened","number":7}'
+        signature = "sha256=" + hmac.new(
+            b"test-webhook-secret", payload, hashlib.sha256
+        ).hexdigest()
+        headers = {
+            "X-GitHub-Delivery": "delivery-unique-001",
+            "X-GitHub-Event": "pull_request",
+            "X-Hub-Signature-256": signature,
+        }
+        first = self.client.post(
+            "/webhooks/github", data=payload, content_type="application/json", headers=headers
+        )
+        second = self.client.post(
+            "/webhooks/github", data=payload, content_type="application/json", headers=headers
+        )
+        self.assertEqual(first.status_code, 202)
+        self.assertFalse(first.get_json()["duplicate"])
+        self.assertEqual(second.status_code, 202)
+        self.assertTrue(second.get_json()["duplicate"])
+        with devcore.app.app_context():
+            event = devcore.WebhookEvent.query.filter_by(delivery_id="delivery-unique-001").one()
+            self.assertEqual(event.event_name, "pull_request")
+            self.assertEqual(event.action, "opened")
+            self.assertEqual(event.payload_sha256, hashlib.sha256(payload).hexdigest())
+            self.assertEqual(devcore.WebhookEvent.query.count(), 1)
+            self.assertNotIn("test-webhook-secret", event.payload_sha256)
+        os.environ.pop("GITHUB_WEBHOOK_SECRET", None)
+
+    def test_github_webhook_returns_not_configured_without_secret(self):
+        os.environ.pop("GITHUB_WEBHOOK_SECRET", None)
+        response = self.client.post(
+            "/webhooks/github", data="{}", content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 503)
 
     def test_task_csv_export_requires_admin(self):
         response = self.client.get("/admin/export/tasks.csv")
