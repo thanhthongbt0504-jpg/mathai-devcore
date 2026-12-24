@@ -2,7 +2,7 @@
 
 import unittest
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 import app as devcore
 
@@ -25,9 +25,11 @@ class MigrationTests(unittest.TestCase):
                 .issubset(tables)
             )
 
-        current = runner.invoke(args=["db", "current"])
-        self.assertEqual(current.exit_code, 0, msg=current.output)
-        self.assertIn("0001_initial_schema", current.output)
+        with devcore.app.app_context():
+            revision = devcore.db.session.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+            self.assertEqual(revision, "0001_initial_schema")
 
 
 if __name__ == "__main__":
