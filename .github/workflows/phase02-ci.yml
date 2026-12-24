@@ -52,3 +52,6 @@ jobs:
 
       - name: Run admin regression tests
         run: python -m unittest discover -s tests -v
+
+      - name: Verify test discovery
+        run: python -m unittest discover -s tests -p "test_*.py" -q
