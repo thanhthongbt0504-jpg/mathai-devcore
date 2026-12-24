@@ -151,6 +151,59 @@ class AdminAppTests(unittest.TestCase):
             self.assertEqual(event.detail, "Login attempt rejected")
             self.assertNotIn("unknown-user", event.detail)
 
+    def test_task_status_transition_requires_admin(self):
+        with devcore.app.app_context():
+            task = devcore.Task(title="Status access", instruction="Test auth")
+            devcore.db.session.add(task)
+            devcore.db.session.commit()
+            task_id = task.id
+        response = self.client.post(f"/tasks/{task_id}/status", data={"status": "running"})
+        self.assertEqual(response.status_code, 302)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.db.session.get(devcore.Task, task_id).status, "queued")
+
+    def test_admin_can_follow_valid_task_status_transitions(self):
+        self.login()
+        with devcore.app.app_context():
+            task = devcore.Task(title="Status flow", instruction="Test transitions")
+            devcore.db.session.add(task)
+            devcore.db.session.commit()
+            task_id = task.id
+
+        for new_status in ("running", "completed"):
+            page = self.client.get(f"/tasks/{task_id}")
+            token = self.csrf_from(page)
+            response = self.client.post(
+                f"/tasks/{task_id}/status",
+                data={"status": new_status, "csrf_token": token},
+            )
+            self.assertEqual(response.status_code, 302)
+
+        with devcore.app.app_context():
+            task = devcore.db.session.get(devcore.Task, task_id)
+            self.assertEqual(task.status, "completed")
+            self.assertEqual(
+                devcore.AuditLog.query.filter_by(event="task_status_changed").count(), 2
+            )
+
+    def test_invalid_or_terminal_task_transition_is_rejected(self):
+        self.login()
+        with devcore.app.app_context():
+            task = devcore.Task(title="Terminal task", instruction="Test invalid transition", status="completed")
+            devcore.db.session.add(task)
+            devcore.db.session.commit()
+            task_id = task.id
+        page = self.client.get(f"/tasks/{task_id}")
+        token = self.csrf_from(page)
+        response = self.client.post(
+            f"/tasks/{task_id}/status",
+            data={"status": "queued", "csrf_token": token},
+        )
+        self.assertEqual(response.status_code, 302)
+        with devcore.app.app_context():
+            self.assertEqual(devcore.db.session.get(devcore.Task, task_id).status, "completed")
+            self.assertEqual(devcore.AuditLog.query.filter_by(event="task_status_changed").count(), 0)
+
     def test_diagnostics_requires_admin(self):
         response = self.client.get("/api/diagnostics")
         self.assertEqual(response.status_code, 302)

@@ -224,7 +224,48 @@ def task_detail(task_id):
     task = db.get_or_404(Task, task_id)
     ai_run = AIReviewRun.query.filter_by(task_id=task.id).first()
     proposal = CodeProposal.query.filter_by(task_id=task.id).first()
-    return render_template("task_detail.html", task=task, ai_run=ai_run, proposal=proposal)
+    next_statuses = {
+        "queued": ["running"],
+        "running": ["completed", "failed"],
+        "failed": ["queued"],
+        "completed": [],
+    }.get(task.status, [])
+    return render_template(
+        "task_detail.html", task=task, ai_run=ai_run, proposal=proposal,
+        next_statuses=next_statuses,
+    )
+
+
+@app.post("/tasks/<int:task_id>/status")
+@admin_required
+def update_task_status(task_id):
+    if not valid_csrf():
+        return jsonify(error="Invalid request token. Refresh the page and try again."), 400
+
+    task = db.get_or_404(Task, task_id)
+    requested_status = request.form.get("status", "").strip().lower()
+    transitions = {
+        "queued": {"running"},
+        "running": {"completed", "failed"},
+        "failed": {"queued"},
+        "completed": set(),
+    }
+    if requested_status not in transitions.get(task.status, set()):
+        flash("Chuyển trạng thái không hợp lệ. Hãy tải lại nhiệm vụ và thử lại.", "error")
+        return redirect(url_for("task_detail", task_id=task.id))
+
+    previous_status = task.status
+    task.status = requested_status
+    db.session.commit()
+    audit(
+        "task_status_changed",
+        f"Task #{task.id}: {previous_status} -> {requested_status} (Admin action)",
+    )
+    flash(
+        f"Đã đổi trạng thái nhiệm vụ #{task.id}: {previous_status} → {requested_status}. Không có mã nguồn nào được thực thi.",
+        "success",
+    )
+    return redirect(url_for("task_detail", task_id=task.id))
 
 
 @app.post("/tasks/<int:task_id>/analyze")
@@ -346,7 +387,7 @@ def build_pr(task_id):
 def health():
     try:
         db.session.execute(text("SELECT 1"))
-        return jsonify(status="ok", database="connected", service="mathai-devcore-phase05"), 200
+        return jsonify(status="ok", database="connected", service="mathai-devcore-phase06"), 200
     except Exception:
         return jsonify(status="degraded", database="unavailable"), 503
 
