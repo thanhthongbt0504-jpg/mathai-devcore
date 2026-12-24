@@ -586,6 +586,19 @@ def api_status():
 
 
 
+@app.get("/admin/orchestration")
+@admin_required
+def orchestration_console():
+    tasks = Task.query.order_by(Task.created_at.desc(), Task.id.desc()).limit(50).all()
+    runs = DevelopmentRun.query.order_by(DevelopmentRun.created_at.desc()).limit(100).all()
+    return render_template(
+        "orchestration.html",
+        tasks=tasks,
+        runs=runs,
+        idempotency_keys={task.id: secrets.token_urlsafe(24) for task in tasks},
+    )
+
+
 @app.get("/api/runs")
 @admin_required
 def list_development_runs():
