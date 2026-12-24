@@ -50,7 +50,7 @@ def upgrade():
     dialect = op.get_bind().dialect.name
     if dialect == "postgresql":
         op.execute("""
-            CREATE FUNCTION prevent_run_event_mutation() RETURNS trigger
+            CREATE OR REPLACE FUNCTION prevent_run_event_mutation() RETURNS trigger
             LANGUAGE plpgsql
             AS 'BEGIN
                 RAISE EXCEPTION ''run_event records are append-only'';
