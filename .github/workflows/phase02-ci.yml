@@ -6,6 +6,18 @@ on:
       - phase-02-ai-engine
       - phase-03-task-operations
       - phase-04-security-observability
+      - phase-05-operations-diagnostics
+      - phase-06-workflow-automation
+      - phase-07-quality-assurance
+      - phase-08-data-reliability
+      - phase-09-integrations
+      - phase-10-release-readiness
+      - phase-05-operations-diagnostics
+      - phase-06-workflow-automation
+      - phase-07-quality-assurance
+      - phase-08-data-reliability
+      - phase-09-integrations
+      - phase-10-release-readiness
   pull_request:
     branches:
       - main
