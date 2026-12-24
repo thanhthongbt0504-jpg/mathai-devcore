@@ -134,6 +134,7 @@ class DevelopmentRun(db.Model):
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     started_at = db.Column(db.DateTime(timezone=True), nullable=True)
     finished_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    events = db.relationship("RunEvent", order_by="RunEvent.id", lazy="select")
 
 
 class RunEvent(db.Model):
