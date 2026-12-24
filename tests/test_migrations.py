@@ -77,82 +77,8 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(devcore.RunEvent.query.filter_by(id=event_id).count(), 1)
 
     def test_concurrent_duplicate_idempotency_is_rejected_by_database(self):
-        with devcore.app.app_context():
-            if devcore.db.engine.dialect.name != "postgresql":
-                self.skipTest("Concurrent idempotency race is exercised on PostgreSQL CI.")
-            task = devcore.Task(title="Concurrent run", instruction="Migration test")
-            devcore.db.session.add(task)
-            devcore.db.session.commit()
-            task_id = task.id
-
-        barrier = Barrier(2)
-        digest = "b" * 64
-        timestamp = datetime.now(timezone.utc)
-
-        def insert_run():
-            try:
-                with devcore.db.engine.begin() as connection:
-                    barrier.wait(timeout=10)
-                    connection.execute(text("""
-                        INSERT INTO development_run
-                        (id, task_id, state, idempotency_key_hash, attempt_count,
-                         safe_error_code, created_at, updated_at)
-                        VALUES (:id, :task_id, 'QUEUED', :digest, 0, '', :created, :updated)
-                    """), {
-                        "id": str(uuid.uuid4()), "task_id": task_id, "digest": digest,
-                        "created": timestamp, "updated": timestamp,
-                    })
-                return "inserted"
-            except IntegrityError:
-                return "duplicate_rejected"
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            outcomes = list(pool.map(lambda _: insert_run(), range(2)))
-        self.assertCountEqual(outcomes, ["inserted", "duplicate_rejected"])
-        with devcore.app.app_context():
-            self.assertEqual(
-                devcore.DevelopmentRun.query.filter_by(idempotency_key_hash=digest).count(), 1
-            )
-
-    def test_run_event_is_append_only_after_upgrade(self):
-        result = devcore.app.test_cli_runner().invoke(args=["db", "upgrade"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-        with devcore.app.app_context():
-            task = devcore.Task(title="Immutable event", instruction="Migration test")
-            devcore.db.session.add(task)
-            devcore.db.session.flush()
-            run = devcore.DevelopmentRun(
-                id=str(uuid.uuid4()), task_id=task.id, state="QUEUED",
-                idempotency_key_hash="a" * 64,
-            )
-            devcore.db.session.add(run)
-            devcore.db.session.flush()
-            event = devcore.RunEvent(
-                run_id=run.id, event_type="STATE_CHANGED", from_state="",
-                to_state="QUEUED", actor_type="ADMIN",
-                redacted_summary="STATE_CHANGED: NONE -> QUEUED",
-            )
-            devcore.db.session.add(event)
-            devcore.db.session.commit()
-            event_id = event.id
-
-            with self.assertRaises(SQLAlchemyError):
-                devcore.db.session.execute(
-                    text("UPDATE run_event SET redacted_summary = 'tampered' WHERE id = :id"),
-                    {"id": event_id},
-                )
-                devcore.db.session.commit()
-            devcore.db.session.rollback()
-
-            with self.assertRaises(SQLAlchemyError):
-                devcore.db.session.execute(
-                    text("DELETE FROM run_event WHERE id = :id"), {"id": event_id}
-                )
-                devcore.db.session.commit()
-            devcore.db.session.rollback()
-            self.assertEqual(devcore.RunEvent.query.filter_by(id=event_id).count(), 1)
-
-    def test_concurrent_duplicate_idempotency_is_rejected_by_database(self):
+        upgrade = devcore.app.test_cli_runner().invoke(args=["db", "upgrade"])
+        self.assertEqual(upgrade.exit_code, 0, msg=upgrade.output)
         with devcore.app.app_context():
             if devcore.db.engine.dialect.name != "postgresql":
                 self.skipTest("Concurrent idempotency race is exercised on PostgreSQL CI.")
