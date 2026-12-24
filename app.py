@@ -9,7 +9,7 @@ from werkzeug.security import check_password_hash
 
 from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
 from services.pr_pipeline import PipelineError, build_draft_pull_request
-from sqlalchemy import text
+from sqlalchemy import or_, text
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "")
@@ -149,7 +149,7 @@ def dashboard():
     query = Task.query
     if search_query:
         pattern = f"%{search_query}%"
-        query = query.filter(db.or_(Task.title.ilike(pattern), Task.instruction.ilike(pattern)))
+        query = query.filter(or_(Task.title.ilike(pattern), Task.instruction.ilike(pattern)))
     if status_filter:
         query = query.filter_by(status=status_filter)
 
