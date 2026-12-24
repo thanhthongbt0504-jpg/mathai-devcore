@@ -27,8 +27,23 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "true").lower() == "true",
     PERMANENT_SESSION_LIFETIME=60 * 60 * 8,
+    MAX_CONTENT_LENGTH=1 * 1024 * 1024,
 )
 db = SQLAlchemy(app)
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if request.is_secure or app.config["SESSION_COOKIE_SECURE"]:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if session.get("admin_authenticated"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 
 class Task(db.Model):
@@ -124,6 +139,7 @@ def login():
             audit("admin_login", "Đăng nhập Admin thành công")
             return redirect(url_for("dashboard"))
         else:
+            audit("admin_login_failed", "Login attempt rejected")
             flash("Thông tin đăng nhập không chính xác.", "error")
     return render_template("login.html")
 
@@ -197,7 +213,7 @@ def new_task():
             db.session.add(task)
             db.session.commit()
             audit("task_created", f"Đã tạo nhiệm vụ #{task.id}: {title}")
-            flash(f"Đã lưu nhiệm vụ #{task.id}. Worker AI sẽ được bổ sung ở Phase 02–03.", "success")
+            flash(f"Đã lưu nhiệm vụ #{task.id}. Nhiệm vụ đã được ghi vào cơ sở dữ liệu.", "success")
             return redirect(url_for("dashboard"))
     return render_template("new_task.html")
 
@@ -330,7 +346,7 @@ def build_pr(task_id):
 def health():
     try:
         db.session.execute(text("SELECT 1"))
-        return jsonify(status="ok", database="connected", service="mathai-devcore-phase02"), 200
+        return jsonify(status="ok", database="connected", service="mathai-devcore-phase04"), 200
     except Exception:
         return jsonify(status="degraded", database="unavailable"), 503
 
@@ -340,7 +356,7 @@ def health():
 def api_status():
     return jsonify(
         service="MATHAI DEVCORE",
-        phase="02-plan-review",
+        phase="04-security-observability",
         tasks_total=Task.query.count(),
         tasks_queued=Task.query.filter_by(status="queued").count(),
         ai_integrations="openai_plan_gemini_review",
