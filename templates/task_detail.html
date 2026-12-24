@@ -6,6 +6,21 @@
   <div class="section-head"><h2>{{ task.title }}</h2><span class="status">{{ task.status }}</span></div>
   <p class="muted">Tạo lúc: {{ task.created_at.strftime('%d/%m/%Y %H:%M UTC') if task.created_at else '' }}</p>
   <h3>Yêu cầu</h3><div class="instruction">{{ task.instruction }}</div>
+  <section class="section">
+    <h3>Điều khiển quy trình nhiệm vụ</h3>
+    <p class="tiny muted">Chỉ cập nhật trạng thái theo thao tác Admin. Không tự chạy mã nguồn hoặc tự khởi động worker.</p>
+    {% if next_statuses %}
+      {% for next_status in next_statuses %}
+      <form method="post" action="{{ url_for('update_task_status', task_id=task.id) }}" class="form" style="margin-top:8px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="status" value="{{ next_status }}">
+        <button class="btn btn-secondary" type="submit">Chuyển sang {{ next_status }}</button>
+      </form>
+      {% endfor %}
+    {% else %}
+      <p class="tiny muted">Nhiệm vụ đã hoàn tất; không còn bước chuyển trạng thái.</p>
+    {% endif %}
+  </section>
   <div class="notice">AI có thể tạo kế hoạch hoặc đề xuất bản vá trong nhánh riêng và Draft Pull Request sau khi Gemini đánh giá. Không chạy mã nguồn, không merge và không deploy tự động. Admin phải kiểm tra toàn bộ thay đổi trước khi quyết định.</div>
     <form method="post" action="{{ url_for('analyze_task', task_id=task.id) }}" class="form" style="margin-top:16px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
