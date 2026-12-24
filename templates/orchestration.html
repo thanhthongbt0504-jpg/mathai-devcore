@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Orchestration · MATHAI DEVCORE{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">PHASE 11 / CONTROL PLANE</div><h1>Điều phối nhiệm vụ</h1><p class="muted">Theo dõi run, lịch sử trạng thái và các thao tác cần Admin phê duyệt.</p></div>
+  <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Quay lại Dashboard</a>
+</div>
+<div class="notice"><strong>Chế độ an toàn:</strong> Tạo run chỉ ghi trạng thái QUEUED. Không khởi chạy AI, worker, mã nguồn, merge hoặc deploy.</div>
+
+<section class="panel section">
+  <div class="section-head"><h2>Tạo run từ nhiệm vụ</h2><span class="pill">{{ tasks|length }} nhiệm vụ gần nhất</span></div>
+  {% for task in tasks %}
+  <div class="task-row">
+    <div><strong>#{{ task.id }} · {{ task.title }}</strong><small>Trạng thái nhiệm vụ: {{ task.status }}</small></div>
+    <form method="post" action="{{ url_for('create_development_run', task_id=task.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="idempotency_key" value="{{ idempotency_keys[task.id] }}">
+      <button class="btn btn-secondary" type="submit">Tạo run</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="muted">Chưa có nhiệm vụ.</p>
+  {% endfor %}
+</section>
+
+<section class="panel section">
+  <div class="section-head"><h2>Lịch sử orchestration</h2><span class="pill">{{ runs|length }} run</span></div>
+  {% for run in runs %}
+  <article class="section" style="border-top:1px solid var(--line);padding-top:14px">
+    <div class="section-head">
+      <div><strong>{{ run.state }}</strong><p class="tiny muted">Run {{ run.id }} · Task #{{ run.task_id }}</p></div>
+      <span class="status">{{ run.attempt_count }} lần retry</span>
+    </div>
+    <p class="tiny muted">Tạo: {{ run.created_at.strftime('%d/%m/%Y %H:%M UTC') if run.created_at else '' }}{% if run.safe_error_code %} · Mã: {{ run.safe_error_code }}{% endif %}</p>
+    <div class="task-list">
+      {% for event in run.events|sort(attribute='id') %}
+      <div class="log-row"><span class="dot"></span><div><strong>{{ event.redacted_summary }}</strong><small>{{ event.actor_type }} · {{ event.created_at.strftime('%d/%m %H:%M UTC') if event.created_at else '' }}</small></div></div>
+      {% else %}
+      <p class="tiny muted">Chưa có sự kiện.</p>
+      {% endfor %}
+    </div>
+    {% if run.state not in ['COMPLETED','CANCELLED','REJECTED'] %}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <form method="post" action="{{ url_for('act_on_development_run', run_id=run.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="cancel">
+        <button class="btn btn-ghost" type="submit">Hủy run</button>
+      </form>
+    </div>
+    {% elif run.state == 'FAILED' and run.attempt_count < 3 %}
+    <form method="post" action="{{ url_for('act_on_development_run', run_id=run.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="retry">
+      <button class="btn btn-secondary" type="submit">Yêu cầu retry</button>
+    </form>
+    {% endif %}
+  </article>
+  {% else %}
+  <div class="empty">Chưa có run nào được tạo.</div>
+  {% endfor %}
+</section>
+{% endblock %}
