@@ -60,11 +60,13 @@ class MigrationTests(unittest.TestCase):
         with devcore.app.app_context():
             tables = set(inspect(devcore.db.engine).get_table_names())
             self.assertIn("webhook_event", tables)
+            self.assertIn("development_run", tables)
+            self.assertIn("run_event", tables)
             task = devcore.Task.query.filter_by(
                 title="Preserve existing task"
             ).one()
             self.assertEqual(task.instruction, "Migration test")
-        self.assertEqual(self.current_revision(), "0002_add_webhook_event")
+        self.assertEqual(self.current_revision(), "0003_development_runs")
 
 
 if __name__ == "__main__":
