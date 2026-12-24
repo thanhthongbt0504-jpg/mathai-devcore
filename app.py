@@ -395,7 +395,7 @@ def export_tasks_csv():
 
     def safe_cell(value):
         text_value = "" if value is None else str(value)
-        if text_value.startswith(("=", "+", "-", "@", "\\t", "\\r")):
+        if text_value.startswith(("=", "+", "-", "@", "\t", "\r")):
             return "'" + text_value
         return text_value
 
@@ -410,7 +410,7 @@ def export_tasks_csv():
         ])
 
     audit("tasks_exported", f"Admin exported {len(tasks)} task records as CSV")
-    response = Response("\\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
+    response = Response("\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8")
     response.headers["Content-Disposition"] = "attachment; filename=mathai-tasks-export.csv"
     response.headers["Cache-Control"] = "no-store"
     return response
