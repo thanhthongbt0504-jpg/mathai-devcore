@@ -2,7 +2,7 @@
 {% block title %}Dashboard · MATHAI DEVCORE{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><div class="eyebrow">CONTROL CENTER / PHASE 01</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý nhiệm vụ nâng cấp MATHAI.</p></div>
+  <div><div class="eyebrow">CONTROL CENTER / PHASE 02</div><h1>Tổng quan hệ thống</h1><p class="muted">Nền tảng quản lý nhiệm vụ nâng cấp MATHAI.</p></div>
   <a class="btn btn-primary" href="{{ url_for('new_task') }}">＋ Giao nhiệm vụ</a>
 </div>
 <div class="stats">
@@ -33,5 +33,5 @@
   <p class="muted">Chưa có hoạt động.</p>
   {% endfor %}
 </section>
-<div class="notice"><strong>Phase 01:</strong> Nhiệm vụ được lưu an toàn vào cơ sở dữ liệu. Worker AI và kết nối GitHub sẽ được bổ sung ở các phase tiếp theo.</div>
+<div class="notice"><strong>Phase 02:</strong> Đã có luồng lập kế hoạch OpenAI, Gemini đánh giá và đề xuất Draft Pull Request trên nhánh riêng. Mở một nhiệm vụ để xem các thao tác AI. AI đang tắt an toàn cho đến khi Admin bật cấu hình sau khi xác nhận ngân sách API.</div>
 {% endblock %}
