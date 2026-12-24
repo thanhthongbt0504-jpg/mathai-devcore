@@ -39,7 +39,13 @@
       <p class="tiny muted">Chưa có sự kiện.</p>
       {% endfor %}
     </div>
-    {% if run.state not in ['COMPLETED','CANCELLED','REJECTED'] %}
+    {% if run.state == 'FAILED' and run.attempt_count < 3 %}
+    <form method="post" action="{{ url_for('act_on_development_run', run_id=run.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="retry">
+      <button class="btn btn-secondary" type="submit">Yêu cầu retry</button>
+    </form>
+    {% elif run.state in ['QUEUED','PLANNING','PLAN_REVIEW','READY_FOR_PROPOSAL','PATCH_PROPOSED','PATCH_REVIEW','NEEDS_ADMIN'] %}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
       <form method="post" action="{{ url_for('act_on_development_run', run_id=run.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -47,12 +53,6 @@
         <button class="btn btn-ghost" type="submit">Hủy run</button>
       </form>
     </div>
-    {% elif run.state == 'FAILED' and run.attempt_count < 3 %}
-    <form method="post" action="{{ url_for('act_on_development_run', run_id=run.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="action" value="retry">
-      <button class="btn btn-secondary" type="submit">Yêu cầu retry</button>
-    </form>
     {% endif %}
   </article>
   {% else %}
