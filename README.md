@@ -1,4 +1,4 @@
-# MATHAI DEVCORE — Phase 02
+# MATHAI DEVCORE — Phase 10 Release Candidate
 
 Cloud admin foundation for the MATHAI project. This phase includes:
 - Admin login using a password hash stored in environment variables
@@ -33,7 +33,7 @@ Keep `AI_ENABLED=false` if any key, model ID, permission, or budget is not ready
 
 ## Deploy to Render from Android
 
-An existing Render service and GitHub repository are already configured for this project. Do not create a replacement repository or service for routine Phase 02 updates. The `phase-02-ai-engine` branch is the integration branch; review its pull request before merging to `main`. After an approved merge, confirm the Render deployment and check `/health` before treating the release as live.
+An existing Render service and GitHub repository are already configured for this project. Do not create a replacement repository or service for routine Phase 02 updates. The Phase 01–10 work is proposed through ordered Draft Pull Requests. Review each diff and the dependency chain before any integration into `main`. After an approved merge, confirm the Render deployment and check `/health` before treating the release as live.
 
 ## Generate an Admin password hash
 
@@ -47,6 +47,13 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 
 On Android, use a trusted local Python environment with Flask/Werkzeug installed, or generate the hash in a temporary local Python environment. Do not paste your password into ChatGPT, GitHub, or source code. Do not use an online hash generator for a real admin password.
 
+## Database mode and deployment safety
+
+- Non-development environments require DATABASE_URL. The application fails closed rather than silently creating a local SQLite database when this variable is missing.
+- Local development may use SQLite only when APP_ENV=development is explicitly set.
+- Render must keep its PostgreSQL connection string in the service Environment settings; never commit or share the value.
+- Production startup no longer calls `db.create_all()`. The schema is managed by Flask-Migrate/Alembic. See `migrations/README.md` before running any migration against an existing database.
+
 ## Local run
 
 ```bash
@@ -57,6 +64,8 @@ export SECRET_KEY="a-long-random-secret"
 export ADMIN_USERNAME="admin"
 export ADMIN_PASSWORD_HASH="your-generated-hash"
 export COOKIE_SECURE="false"
+export APP_ENV="development"
+flask --app app db upgrade
 python app.py
 ```
 

@@ -107,4 +107,6 @@ def review_development_plan(title, instruction, plan):
         result = data["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError, TypeError):
         raise AIProviderError("Gemini returned an empty response.") from None
+    if not isinstance(result, str) or not result.strip():
+        raise AIProviderError("Gemini returned an empty response.")
     return result, model
