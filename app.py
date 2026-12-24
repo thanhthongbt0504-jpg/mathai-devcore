@@ -9,6 +9,7 @@ from functools import wraps
 
 from flask import Flask, Response, render_template, request, redirect, url_for, session, flash, jsonify
 from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
 from werkzeug.security import check_password_hash
 
 from services.ai_pipeline import AIProviderError, create_development_plan, review_development_plan
@@ -20,9 +21,27 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "")
 if not app.config["SECRET_KEY"]:
     raise RuntimeError("SECRET_KEY environment variable is required.")
 
-database_url = os.environ.get("DATABASE_URL", "sqlite:///devcore_local.db")
-if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
+def resolve_database_url():
+    """Require a real database outside explicit local development mode."""
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    app_env = os.environ.get("APP_ENV", "production").strip().lower()
+
+    if not database_url:
+        if app_env == "development":
+            return "sqlite:///devcore_local.db"
+        raise RuntimeError(
+            "DATABASE_URL is required outside APP_ENV=development; refusing an implicit SQLite fallback."
+        )
+
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
+    return database_url
+
+
+CURRENT_PHASE = "10-release-readiness"
+CURRENT_HEALTH_SERVICE = "mathai-devcore-phase10"
+
+database_url = resolve_database_url()
 
 app.config.update(
     SQLALCHEMY_DATABASE_URI=database_url,
@@ -34,6 +53,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=1 * 1024 * 1024,
 )
 db = SQLAlchemy(app)
+migrate = Migrate(app, db, compare_type=True)
 
 
 @app.after_request
@@ -447,7 +467,7 @@ def export_tasks_csv():
 
     def safe_cell(value):
         text_value = "" if value is None else str(value)
-        if text_value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        if text_value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
             return "'" + text_value
         return text_value
 
@@ -475,7 +495,7 @@ def api_version():
         service="MATHAI DEVCORE",
         version=os.environ.get("APP_VERSION", "1.0.0-rc.1"),
         release_channel="candidate",
-        phase="10-release-readiness",
+        phase=CURRENT_PHASE,
         approval_mode="manual",
         automatic_code_execution=False,
         automatic_merge=False,
@@ -487,7 +507,7 @@ def api_version():
 def health():
     try:
         db.session.execute(text("SELECT 1"))
-        return jsonify(status="ok", database="connected", service="mathai-devcore-phase08"), 200
+        return jsonify(status="ok", database="connected", service=CURRENT_HEALTH_SERVICE), 200
     except Exception:
         return jsonify(status="degraded", database="unavailable"), 503
 
@@ -514,7 +534,7 @@ def api_diagnostics():
         db.session.rollback()
         database_status = "unavailable"
     return jsonify(
-        phase="05-operations-diagnostics",
+        phase=CURRENT_PHASE,
         database=database_status,
         ai_enabled=os.environ.get("AI_ENABLED", "false").lower() == "true",
         configuration=checks,
@@ -529,16 +549,13 @@ def api_diagnostics():
 def api_status():
     return jsonify(
         service="MATHAI DEVCORE",
-        phase="05-operations-diagnostics",
+        phase=CURRENT_PHASE,
         tasks_total=Task.query.count(),
         tasks_queued=Task.query.filter_by(status="queued").count(),
         ai_integrations="openai_plan_gemini_review",
         deployment_approval="manual",
     )
 
-
-with app.app_context():
-    db.create_all()
 
 
 if __name__ == "__main__":

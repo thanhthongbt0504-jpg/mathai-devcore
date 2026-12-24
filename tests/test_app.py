@@ -43,6 +43,29 @@ class AdminAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"].split("?")[0], "/dashboard")
 
+    def test_database_url_fails_closed_outside_development(self):
+        original_database_url = os.environ.get("DATABASE_URL")
+        original_app_env = os.environ.get("APP_ENV")
+        try:
+            os.environ.pop("DATABASE_URL", None)
+            os.environ.pop("APP_ENV", None)
+            with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required"):
+                devcore.resolve_database_url()
+
+            os.environ["APP_ENV"] = "development"
+            self.assertEqual(
+                devcore.resolve_database_url(), "sqlite:///devcore_local.db"
+            )
+        finally:
+            if original_database_url is None:
+                os.environ.pop("DATABASE_URL", None)
+            else:
+                os.environ["DATABASE_URL"] = original_database_url
+            if original_app_env is None:
+                os.environ.pop("APP_ENV", None)
+            else:
+                os.environ["APP_ENV"] = original_app_env
+
     def test_dashboard_requires_admin(self):
         response = self.client.get("/dashboard")
         self.assertEqual(response.status_code, 302)
@@ -250,6 +273,7 @@ class AdminAppTests(unittest.TestCase):
         self.assertEqual(response.get_json()["tasks_total"], 2)
         self.assertEqual(response.get_json()["tasks_queued"], 1)
         self.assertEqual(response.get_json()["deployment_approval"], "manual")
+        self.assertEqual(response.get_json()["phase"], "10-release-readiness")
 
     def test_task_form_rejects_oversized_fields(self):
         self.login()
@@ -323,7 +347,7 @@ class AdminAppTests(unittest.TestCase):
             devcore.db.session.add(
                 devcore.Task(
                     title="=HYPERLINK(\\\"https://example.invalid\\\")",
-                    instruction="Ordinary task instruction",
+                    instruction="  =SUM(1,1)",
                     status="queued",
                 )
             )
@@ -335,7 +359,7 @@ class AdminAppTests(unittest.TestCase):
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
         body = response.get_data(as_text=True)
         self.assertIn("'=HYPERLINK", body)
-        self.assertIn("Ordinary task instruction", body)
+        self.assertIn("'  =SUM(1,1)", body)
         self.assertNotIn("SECRET_KEY", body)
         with devcore.app.app_context():
             self.assertEqual(devcore.AuditLog.query.filter_by(event="tasks_exported").count(), 1)
@@ -350,7 +374,7 @@ class AdminAppTests(unittest.TestCase):
         response = self.client.get("/api/diagnostics")
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
-        self.assertEqual(data["phase"], "05-operations-diagnostics")
+        self.assertEqual(data["phase"], "10-release-readiness")
         self.assertEqual(data["database"], "connected")
         self.assertFalse(data["secrets_exposed"])
         self.assertTrue(data["configuration"]["github_token"])
@@ -363,6 +387,8 @@ class AdminAppTests(unittest.TestCase):
         data = response.get_json()
         self.assertEqual(data["version"], "1.0.0-rc.1")
         self.assertEqual(data["release_channel"], "candidate")
+        self.assertEqual(data["phase"], "10-release-readiness")
+        self.assertEqual(data["service"], "MATHAI DEVCORE")
         self.assertEqual(data["approval_mode"], "manual")
         self.assertFalse(data["automatic_code_execution"])
         self.assertFalse(data["automatic_merge"])
@@ -373,6 +399,7 @@ class AdminAppTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["database"], "connected")
+        self.assertEqual(response.get_json()["service"], "mathai-devcore-phase10")
 
 
 if __name__ == "__main__":
