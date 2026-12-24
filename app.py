@@ -346,9 +346,41 @@ def build_pr(task_id):
 def health():
     try:
         db.session.execute(text("SELECT 1"))
-        return jsonify(status="ok", database="connected", service="mathai-devcore-phase04"), 200
+        return jsonify(status="ok", database="connected", service="mathai-devcore-phase05"), 200
     except Exception:
         return jsonify(status="degraded", database="unavailable"), 503
+
+
+@app.get("/api/diagnostics")
+@admin_required
+def api_diagnostics():
+    """Return safe configuration readiness without exposing secret values."""
+    checks = {
+        "secret_key": bool(os.environ.get("SECRET_KEY")),
+        "admin_username": bool(os.environ.get("ADMIN_USERNAME")),
+        "admin_password_hash": bool(os.environ.get("ADMIN_PASSWORD_HASH")),
+        "database_url": bool(os.environ.get("DATABASE_URL")),
+        "github_token": bool(os.environ.get("GITHUB_TOKEN")),
+        "github_repository": bool(os.environ.get("GITHUB_REPOSITORY")),
+        "github_base_branch": bool(os.environ.get("GITHUB_BASE_BRANCH")),
+        "openai_api_key": bool(os.environ.get("OPENAI_API_KEY")),
+        "gemini_api_key": bool(os.environ.get("GEMINI_API_KEY")),
+    }
+    try:
+        db.session.execute(text("SELECT 1"))
+        database_status = "connected"
+    except Exception:
+        db.session.rollback()
+        database_status = "unavailable"
+    return jsonify(
+        phase="05-operations-diagnostics",
+        database=database_status,
+        ai_enabled=os.environ.get("AI_ENABLED", "false").lower() == "true",
+        configuration=checks,
+        configured_count=sum(checks.values()),
+        configuration_count=len(checks),
+        secrets_exposed=False,
+    )
 
 
 @app.get("/api/status")
@@ -356,7 +388,7 @@ def health():
 def api_status():
     return jsonify(
         service="MATHAI DEVCORE",
-        phase="04-security-observability",
+        phase="05-operations-diagnostics",
         tasks_total=Task.query.count(),
         tasks_queued=Task.query.filter_by(status="queued").count(),
         ai_integrations="openai_plan_gemini_review",
