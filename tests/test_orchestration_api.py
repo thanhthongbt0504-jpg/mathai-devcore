@@ -147,7 +147,6 @@ class OrchestrationApiTests(unittest.TestCase):
         page = self.client.get("/admin/orchestration")
         self.assertEqual(page.status_code, 200)
         self.assertIn("Điều phối nhiệm vụ".encode(), page.data)
-        self.assertIn(b"Ch%E1%BB%89", page.data) if False else None
 
     def test_run_events_are_available_to_console_after_creation(self):
         self.login()
